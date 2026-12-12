@@ -127,7 +127,10 @@ test('explain refuses sensitive files and paths outside the workspace', () => {
   const { run } = setup();
   run('init', '--provider', 'mock');
   assert.equal(run('explain', '.env').code, 5);
-  assert.equal(run('explain', '/etc/hostname').code, 5);
+  // A real file outside the workspace (not /etc/hostname: macOS has none, which gives not_found).
+  const outside = join(mkdtempSync(join(tmpdir(), 'devforge-outside-')), 'notes.txt');
+  writeFileSync(outside, 'outside');
+  assert.equal(run('explain', outside).code, 5);
   assert.equal(run('explain', 'src/auth.ts').code, 0);
 });
 
@@ -175,4 +178,23 @@ test('independent mode: ask is refused with exit 6 and no model call', () => {
   const r = run('--json', '--mode', 'independent', 'ask', 'implement auth');
   assert.equal(r.code, 6);
   assert.equal(JSON.parse(r.stdout).modelCalled, false);
+});
+
+test('provider set/list: hosted presets need a model, --model reaches the subcommand, project config overrides are reported', () => {
+  const { root, home, run } = setup();
+  assert.equal(run('provider', 'set', 'groq').code, 2);
+  const set = run('--json', 'provider', 'set', 'gemini', '--model', 'gemini-2.5-pro');
+  assert.equal(set.code, 0, set.stderr);
+  assert.deepEqual(JSON.parse(set.stdout).ai, { provider: 'gemini', model: 'gemini-2.5-pro' });
+  assert.match(readFileSync(join(home, 'config.yaml'), 'utf8'), /provider: gemini/);
+  const show = JSON.parse(run('--json', 'provider', 'show').stdout);
+  assert.equal(show.provider, 'gemini');
+  assert.equal(show.apiKeyEnv, 'GEMINI_API_KEY');
+  const list = JSON.parse(run('--json', 'provider', 'list').stdout) as { id: string }[];
+  assert.deepEqual(list.map((p) => p.id), ['anthropic', 'openai', 'azure', 'groq', 'gemini', 'openai-compatible', 'mock']);
+  // A repo that pins a provider wins over the user config; say so instead of silently ignoring the choice.
+  run('init', '--provider', 'mock');
+  const over = JSON.parse(run('--json', 'provider', 'set', 'groq', '--model', 'llama-3.3-70b-versatile').stdout);
+  assert.match(over.overriddenHere, /project config/);
+  void root;
 });

@@ -39,6 +39,14 @@ export interface AIProvider {
   /** Where data goes, shown to the developer before transmission. */
   describeDestination(): string;
   stream(request: ModelRequest, signal?: AbortSignal): AsyncIterable<StreamEvent>;
+  /** Models this key can use, if the provider exposes a list. */
+  listModels?(signal?: AbortSignal): Promise<ModelInfo[]>;
+}
+
+export interface ModelInfo {
+  id: string;
+  displayName?: string;
+  ownedBy?: string;
 }
 
 /** Collect a full response (for structured/JSON calls). */

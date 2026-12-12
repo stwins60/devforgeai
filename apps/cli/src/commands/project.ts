@@ -12,8 +12,12 @@ import {
   LEVEL_NAMES,
   MODE_PROFILES,
   MODES,
+  PROVIDER_PRESETS,
   ProviderIdSchema,
   containsSecret,
+  createProvider,
+  setUserProvider,
+  providerOverrideNotice,
   detectValidationCommand,
   devforgeHome,
   gitAvailable,
@@ -188,35 +192,65 @@ export function registerProjectCommands(program: Command, opts: Opts): void {
       for (const [k, v] of Object.entries(data)) info(`  ${k.padEnd(16)} ${String(v)}`);
     });
   provider
+    .command('list')
+    .description('List supported providers, their key variables and endpoints')
+    .action(() => {
+      const o = opts();
+      const rows = ProviderIdSchema.options.map((id) => {
+        const p = PROVIDER_PRESETS[id];
+        return { id, label: p.label, keyEnv: p.requiresKey ? p.keyEnv : null, keySet: p.requiresKey ? Boolean(process.env[p.keyEnv]) : null, baseUrl: p.baseUrl ?? p.baseUrlExample ?? null, defaultModel: p.defaultModel ?? null, modelExample: p.modelExample };
+      });
+      if (o.json) return printJson(rows);
+      for (const r of rows) {
+        const key = r.keyEnv ? `${r.keyEnv} ${r.keySet ? c.green('(set)') : c.dim('(not set)')}` : c.dim('no key needed');
+        info(`  ${c.bold(r.id.padEnd(18))} ${r.label}`);
+        info(c.dim(`  ${''.padEnd(18)} key: `) + key + c.dim(`  model: ${r.defaultModel ?? `choose one, e.g. ${r.modelExample}`}`));
+      }
+      info(c.dim('\nSwitch with: devforge provider set <id> --model <model>   ·   list models: devforge provider models <id>'));
+    });
+  provider
+    .command('models [id]')
+    .description('List the models your API key can use (asks the provider; sends no code)')
+    .option('--base-url <url>', 'endpoint to query (defaults to your configured or the preset endpoint)')
+    .action(async (id: string | undefined, cmd: { baseUrl?: string }) => {
+      const o = opts();
+      const engine = makeEngine(o);
+      const current = engine.config.ai;
+      const target = id ?? current.provider;
+      const parsedId = ProviderIdSchema.safeParse(target);
+      if (!parsedId.success) throw new DevForgeError('usage', `Unknown provider "${target}". Use: ${ProviderIdSchema.options.join(', ')}`);
+      const same = parsedId.data === current.provider;
+      const ai = {
+        ...current,
+        provider: parsedId.data,
+        model: 'listing-models',
+        baseUrl: cmd.baseUrl ?? (same ? current.baseUrl : undefined),
+        apiKeyEnv: same ? current.apiKeyEnv : DEFAULT_KEY_ENV[parsedId.data],
+      };
+      const p = createProvider({ ...engine.config, ai });
+      if (!p.listModels) throw new DevForgeError('usage', `${PROVIDER_PRESETS[parsedId.data].label} has no model list.`);
+      const models = await p.listModels();
+      if (o.json) return printJson({ provider: parsedId.data, destination: p.describeDestination(), models });
+      info(c.bold(`${models.length} model(s) from ${p.describeDestination()}`));
+      for (const m of models) info(`  ${m.id}${m.displayName && m.displayName !== m.id ? c.dim(`  ${m.displayName}`) : ''}${same && m.id === current.model ? c.green('  ← current') : ''}`);
+      info(c.dim(`\nUse one: devforge provider set ${parsedId.data} --model <model>`));
+    });
+  provider
     .command('set <id>')
-    .description('Set the provider in ~/.devforge/config.yaml (anthropic | openai-compatible | mock)')
-    .option('--model <model>', 'model id')
-    .option('--base-url <url>', 'endpoint for openai-compatible providers, e.g. http://localhost:11434/v1')
-    .option('--api-key-env <NAME>', 'environment variable that holds the API key')
+    .description('Set the provider and model in ~/.devforge/config.yaml (anthropic | openai | azure | groq | gemini | openai-compatible | mock)')
+    .option('--model <model>', 'model id (Azure: your deployment name)')
+    .option('--base-url <url>', 'endpoint: required for azure (https://<resource>.openai.azure.com/openai/v1) and local servers (http://localhost:11434/v1)')
+    .option('--api-key-env <NAME>', 'environment variable that holds the API key (default depends on the provider)')
     .action((id: string, cmd: { model?: string; baseUrl?: string; apiKeyEnv?: string }) => {
       const o = opts();
-      const parsedId = ProviderIdSchema.safeParse(id);
-      if (!parsedId.success) throw new DevForgeError('usage', `Unknown provider "${id}". Use: ${ProviderIdSchema.options.join(', ')}`);
-      if (id === 'openai-compatible' && !cmd.model) throw new DevForgeError('usage', 'openai-compatible requires --model.');
-      for (const v of [cmd.model, cmd.baseUrl, cmd.apiKeyEnv]) {
-        if (v && containsSecret(v)) throw new DevForgeError('config_secret_detected', 'That value looks like a credential. Pass the environment variable NAME with --api-key-env instead.');
-      }
-      const path = userConfigPath();
-      const existing = existsSync(path) ? ((parseYaml(readFileSync(path, 'utf8')) as Record<string, unknown>) ?? {}) : {};
-      const ai = {
-        provider: id,
-        model: cmd.model ?? DEFAULT_MODELS[parsedId.data],
-        ...(cmd.baseUrl ? { base_url: cmd.baseUrl } : {}),
-        ...(cmd.apiKeyEnv ? { api_key_env: cmd.apiKeyEnv } : {}),
-      };
-      const next = { version: 1, ...existing, ai };
-      ConfigFileSchema.parse(next);
-      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      writeFileSync(path, stringifyYaml(next), { mode: 0o600 });
-      if (o.json) return printJson({ path, ai });
-      info(c.green(`Provider set to ${id}${ai.model ? ` (${ai.model})` : ''} in ${path}`));
-      const keyEnv = cmd.apiKeyEnv ?? DEFAULT_KEY_ENV[parsedId.data];
-      if (id !== 'mock' && !process.env[keyEnv]) info(c.yellow(`  ${keyEnv} is not set in this shell. Export it before asking questions.`));
+      const { path, ai, keyEnv } =
+      // --model is also a global flag, so commander may hand it to the program instead of this command.
+      setUserProvider({ provider: id, model: cmd.model ?? o.model, baseUrl: cmd.baseUrl, apiKeyEnv: cmd.apiKeyEnv });
+      if (o.json) return printJson({ path, ai, overriddenHere: providerOverrideNotice(resolveWorkspace(o.cwd ?? process.cwd()).root, ai) });
+      info(c.green(`Provider set to ${ai.provider} (${ai.model}) in ${path}`));
+      if (PROVIDER_PRESETS[ai.provider].requiresKey && !process.env[keyEnv]) info(c.yellow(`  ${keyEnv} is not set in this shell. Export it before asking questions.`));
+      const notice = providerOverrideNotice(resolveWorkspace(o.cwd ?? process.cwd()).root, ai);
+      if (notice) info(c.yellow(`  ${notice}`));
     });
 
   program
@@ -265,8 +299,8 @@ export function registerProjectCommands(program: Command, opts: Opts): void {
         add('provider', ai.model ? 'ok' : 'fail', `${ai.provider} / ${ai.model || '(no model configured)'}`);
         if (ai.provider !== 'mock') {
           const set = Boolean(process.env[ai.apiKeyEnv]);
-          const localOk = ai.provider === 'openai-compatible' && /localhost|127\.0\.0\.1/.test(ai.baseUrl ?? '');
-          add('api key', set || localOk ? 'ok' : 'fail', set ? `$${ai.apiKeyEnv} is set` : localOk ? 'not required for local endpoint' : `$${ai.apiKeyEnv} is not set`);
+          const optional = !PROVIDER_PRESETS[ai.provider].requiresKey;
+          add('api key', set || optional ? 'ok' : 'fail', set ? `$${ai.apiKeyEnv} is set` : optional ? 'not required for this endpoint' : `$${ai.apiKeyEnv} is not set`);
         } else {
           add('api key', 'warn', 'mock provider: offline demo responses, not a real model');
         }

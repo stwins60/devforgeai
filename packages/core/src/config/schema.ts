@@ -4,7 +4,7 @@ import { MODES } from '../assistance/modes.js';
 const level = z.number().int().min(0).max(6);
 const permission = z.enum(['deny', 'approval_required', 'allow']);
 
-export const ProviderIdSchema = z.enum(['anthropic', 'openai-compatible', 'mock']);
+export const ProviderIdSchema = z.enum(['anthropic', 'openai', 'azure', 'groq', 'gemini', 'openai-compatible', 'mock']);
 export type ProviderId = z.infer<typeof ProviderIdSchema>;
 
 /** Project / user configuration (.devforge/config.yaml, ~/.devforge/config.yaml). All sections optional. */

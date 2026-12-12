@@ -194,3 +194,18 @@ test('malformed webview messages are ignored', async () => {
 test('media referenced by the webview exists', () => {
   for (const f of ['main.js', 'main.css', 'devforge.svg']) assert.ok(existsSync(join(here, '..', 'media', f)), f);
 });
+
+test('Choose Provider and Model saves to the user config and warns when the project config overrides it', async () => {
+  delete process.env.GROQ_API_KEY;
+  const w = state.warnings.length;
+  state.quickPickQueue.push('groq');
+  state.inputQueue.push('llama-3.3-70b-versatile'); // no key → model list unavailable → typed in
+  await state.commands.get('devforge.selectProvider')();
+  const saved = readFileSync(join(home, 'config.yaml'), 'utf8');
+  assert.match(saved, /provider: groq/);
+  assert.match(saved, /model: llama-3\.3-70b-versatile/);
+  const warnings = state.warnings.slice(w).join('\n');
+  assert.match(warnings, /GROQ_API_KEY is not set/);
+  assert.match(warnings, /project config .* overrides it here: this folder still uses mock/);
+  assert.ok(!existsSync(join(root, '.devforge', 'config.yaml')) || !/groq/.test(readFileSync(join(root, '.devforge', 'config.yaml'), 'utf8')), 'repo config untouched');
+});

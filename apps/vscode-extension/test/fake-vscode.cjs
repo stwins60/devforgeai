@@ -39,7 +39,7 @@ function createFake(opts) {
       createStatusBarItem: () => ({ text: '', tooltip: '', command: '', show() {}, dispose() {} }),
       registerWebviewViewProvider: (_id, provider) => { state.viewProvider = provider; return disposable; },
       showInputBox: async () => state.inputQueue.shift(),
-      showQuickPick: async (items) => { const want = state.quickPickQueue.shift(); return want === undefined ? undefined : items.find((i) => (i.mode ?? i) === want); },
+      showQuickPick: async (items) => { const want = state.quickPickQueue.shift(); return want === undefined ? undefined : items.find((i) => (i.id ?? i.mode ?? i) === want); },
       showWarningMessage: async (m) => { state.warnings.push(m); return state.warningAnswer; },
       showInformationMessage: async (m) => { state.infos.push(m); return state.infoAnswer; },
       showErrorMessage: async (m) => { state.errors.push(m); },

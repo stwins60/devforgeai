@@ -59,3 +59,58 @@ test('registry: openai-compatible requires an explicit model', () => {
   const cfg = config(root, testEnv({ DEVFORGE_PROVIDER: 'openai-compatible' }));
   assert.throws(() => createProvider(cfg, {}), (e: DevForgeError) => e.code === 'config_invalid');
 });
+
+test('presets: groq, gemini, openai and azure map to the right endpoint, auth header and token parameter', () => {
+  const root = makeRepo({ 'a.ts': '1' });
+  const cases = [
+    { id: 'groq', key: 'GROQ_API_KEY', dest: 'https://api.groq.com/openai/v1' },
+    { id: 'gemini', key: 'GEMINI_API_KEY', dest: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+    { id: 'openai', key: 'OPENAI_API_KEY', dest: 'https://api.openai.com/v1' },
+  ];
+  for (const c of cases) {
+    const env = testEnv({ DEVFORGE_PROVIDER: c.id, DEVFORGE_MODEL: 'some-model', [c.key]: 'k' });
+    const p = createProvider(config(root, env), env);
+    assert.equal(p.id, c.id);
+    assert.equal(p.describeDestination(), c.dest);
+  }
+  // Missing key → clear error naming the right variable, never a silent fallback.
+  const noKey = testEnv({ DEVFORGE_PROVIDER: 'gemini', DEVFORGE_MODEL: 'm' });
+  assert.throws(() => createProvider(config(root, noKey), noKey), (e: DevForgeError) => e.code === 'provider_unavailable' && /GEMINI_API_KEY/.test(e.message));
+  // Azure has no default endpoint: the resource URL must be configured.
+  const az = testEnv({ DEVFORGE_PROVIDER: 'azure', DEVFORGE_MODEL: 'my-deployment', AZURE_OPENAI_API_KEY: 'k' });
+  assert.throws(() => createProvider(config(root, az), az), (e: DevForgeError) => e.code === 'config_invalid' && /base-url/.test(e.hint ?? ''));
+  // Hosted presets have no guessed default model.
+  const gq = testEnv({ DEVFORGE_PROVIDER: 'groq', GROQ_API_KEY: 'k' });
+  assert.throws(() => createProvider(config(root, gq), gq), (e: DevForgeError) => e.code === 'config_invalid' && /provider models groq/.test(e.hint ?? ''));
+});
+
+test('openai-style adapter: azure uses the api-key header; max_completion_tokens where required', async () => {
+  const seen: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    seen.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+    return sseResponse(['data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}', 'data: [DONE]']);
+  }) as unknown as typeof fetch;
+  const req = { model: 'dep', system: 's', messages: [{ role: 'user' as const, content: 'hi' }], maxOutputTokens: 500 };
+  await complete(new OpenAICompatibleProvider({ id: 'azure', baseUrl: 'https://r.openai.azure.com/openai/v1', apiKey: 'AZ', auth: 'api-key', maxTokensParam: 'max_completion_tokens', fetchImpl }), req);
+  await complete(new OpenAICompatibleProvider({ id: 'gemini', baseUrl: 'https://g.example/v1beta/openai', apiKey: 'GM', fetchImpl }), req);
+  assert.equal(seen[0]!.url, 'https://r.openai.azure.com/openai/v1/chat/completions');
+  assert.equal(seen[0]!.headers['api-key'], 'AZ');
+  assert.equal(seen[0]!.headers.authorization, undefined);
+  assert.equal(seen[0]!.body.max_completion_tokens, 500);
+  assert.equal(seen[0]!.body.max_tokens, undefined);
+  assert.equal(seen[1]!.headers.authorization, 'Bearer GM');
+  assert.equal(seen[1]!.body.max_tokens, 500);
+});
+
+test('openai-style adapter: listModels sorts ids and strips the Gemini "models/" prefix', async () => {
+  let url = '';
+  const fetchImpl = (async (u: string) => {
+    url = u;
+    return new Response(JSON.stringify({ data: [{ id: 'models/gemini-b' }, { id: 'models/gemini-a', owned_by: 'google' }, { nope: 1 }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const p = new OpenAICompatibleProvider({ id: 'gemini', baseUrl: 'https://g.example/v1beta/openai/', apiKey: 'k', fetchImpl });
+  assert.deepEqual(await p.listModels(), [{ id: 'gemini-a', ownedBy: 'google' }, { id: 'gemini-b' }]);
+  assert.equal(url, 'https://g.example/v1beta/openai/models');
+  const denied = new OpenAICompatibleProvider({ baseUrl: 'https://x.example/v1', fetchImpl: (async () => new Response('bad key sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', { status: 401 })) as unknown as typeof fetch });
+  await assert.rejects(denied.listModels(), (e: DevForgeError) => e.code === 'provider_error' && !/sk-ant-api03/.test(e.message));
+});

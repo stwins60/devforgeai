@@ -11,7 +11,7 @@ Status legend: ✅ implemented in slice · 🗓 planned.
 | `--json` | Machine-readable output on stdout; errors as JSON on stderr; no streaming text, no colours |
 | `--non-interactive` | Never prompt. Unapproved actions are denied (exit 5). Implied when stdin is not a TTY |
 | `--cwd <dir>` | Repository directory (default: current directory; repo root resolved via `git rev-parse`) |
-| `--provider <id>` | Override provider for this invocation (`anthropic`, `openai-compatible`, `mock`) |
+| `--provider <id>` | Override provider for this invocation (`anthropic`, `openai`, `azure`, `groq`, `gemini`, `openai-compatible`, `mock`) |
 | `--model <name>` | Override model |
 | `-m, --mode <mode>` | Assistance mode for this invocation (does not change the stored project mode) |
 | `--verbose` | Show policy reasoning, per-file context selection and competency derivations on stderr (never prompts, file contents or keys) |
@@ -37,7 +37,9 @@ There is intentionally **no `--yes`**. Pre-approval must be explicit in `permiss
 | `devforge session list\|show <id>\|delete <id>` | ✅ | Manage local sessions |
 | `devforge context "<query>"` | ✅ | Preview the exact context that would be sent (included, excluded+reason, redactions, tokens) |
 | `devforge config show` | ✅ | Effective merged config with source of each layer |
-| `devforge provider show\|set <id> [--model m] [--base-url u] [--api-key-env VAR]` | ✅ | Configure provider in user-global config (keys never stored) |
+| `devforge provider show\|set <id> [--model m] [--base-url u] [--api-key-env VAR]` | ✅ | Configure provider in user-global config (keys never stored). Hosted presets other than anthropic require `--model`; `azure` and `openai-compatible` take `--base-url`. Hosted endpoints must be https (http is allowed only for localhost and for keyless `openai-compatible`). Reports when a project config, env or flag overrides the choice in this directory (JSON: `overriddenHere`). |
+| `devforge provider list` | ✅ | Supported providers, key variable and whether it is set, default endpoint and model |
+| `devforge provider models [id] [--base-url u]` | ✅ | Ask the provider which models the key can use (`GET /models`, or the Anthropic Models API). Sends no code. JSON: `{ provider, destination, models:[{id, displayName?, ownedBy?}] }` |
 | `devforge dashboard [--port n] [--no-open]` | ✅ | Local web dashboard on 127.0.0.1 with a per-run token (URL fragment); `--json` prints `{url}`; runs until Ctrl+C |
 | `devforge login [--url u] [--force]` | ✅ | Connect to a DevForge web account via device login (RFC 8628): prints a code, opens the browser, waits for approval. URL: `--url` › `DEVFORGE_PLATFORM_URL` › previous login › `http://localhost:3000`; https required except localhost. Token saved to `~/.devforge/credentials.json` (0600) |
 | `devforge logout` | ✅ | Revoke this CLI's token on the platform and delete the local credentials |

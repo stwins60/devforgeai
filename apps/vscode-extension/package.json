@@ -102,6 +102,11 @@
         "category": "DevForge"
       },
       {
+        "command": "devforge.selectProvider",
+        "title": "Choose Provider and Model (Anthropic, OpenAI, Azure, Groq, Gemini…)",
+        "category": "DevForge"
+      },
+      {
         "command": "devforge.setApiKey",
         "title": "Set API Key (stored in OS keychain)",
         "category": "DevForge"

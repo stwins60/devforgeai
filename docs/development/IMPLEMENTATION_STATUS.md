@@ -30,7 +30,7 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 | Assistance modes, policy engine, output guard | `packages/core/src/assistance` | ✅ |
 | Repository context engine | `packages/core/src/context` | ✅ (keyword ranking; no semantic search/symbol index) |
 | Security: secret redaction, sensitive files | `packages/core/src/security` | ✅ (regex-based) |
-| AI provider abstraction | `packages/core/src/providers` | ✅ anthropic / openai-compatible / mock |
+| AI provider abstraction | `packages/core/src/providers` | ✅ anthropic / openai / azure / groq / gemini (presets over the OpenAI-compatible adapter) / openai-compatible / mock; `provider list`, `provider models`. Azure, Groq and Gemini were tested against stubs only, not live APIs. |
 | Secure tool execution (shell commands) | `packages/core/src/tools` | ✅ shell only; no file-write tool yet |
 | Local persistence | `packages/core/src/storage` | ✅ JSON/JSONL (ADR-0003) |
 | Knowledge verification | `packages/core/src/knowledge` | ✅ |
@@ -54,14 +54,14 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 
 ## Test results (actually executed)
 
-`npm test` from a fresh clone on Node v18.19.1 and v22.24.0 / Linux, 2026-12-11 — **114 passed, 0 failed**. (Earlier reports said 116: running `node --test <dir>` also counted two helper modules, `helpers.js` and `fake-vscode.cjs`, as passing test files. Test scripts now list `*.test.*` files explicitly, which also fixes Node 22, where directory arguments are no longer accepted.)
+`npm test` on Node v22.24.0 / Linux, 2026-12-12 — **120 passed, 0 failed** (core 71, web 16, CLI 17, VS Code 16). On 2026-12-11, a fresh clone on Node v18.19.1 and v22.24.0 gave 114. (Earlier reports said 116: running `node --test <dir>` also counted two helper modules, `helpers.js` and `fake-vscode.cjs`, as passing test files. Test scripts now list `*.test.*` files explicitly, which also fixes Node 22, where directory arguments are no longer accepted.)
 
-- `@devforge/core`: 67 (output guard, policy, security, config, context, tools/executor, providers, engine end-to-end, verification, competency)
+- `@devforge/core`: 71 (output guard, policy, security, config, context, tools/executor, providers, engine end-to-end, verification, competency)
 - `@devforge/web`: 16 (token/Host/CSP/headers, traversal, API shapes, delete, no directory creation on unknown ids, container mode)
 - `@devforge/platform` end-to-end (2026-12-10, Node 22 against `docker compose up db platform`): **13 passed, 0 failed** (13th added and run 2026-12-12) — landing/auth pages, dashboard requires login, CSRF (cross-origin, Origin-less and cross-site `Origin: null` posts → 403; same-origin `Origin: null` accepted), validation, signup → dashboard → logout kills the server session → login, uniform login errors, open-redirect attempts, per-account throttle, device flow approve/deny/single-use, sync auth/validation/idempotence/tenant isolation, token revoke, and the real CLI `login → sync → logout` (credentials file 0600, project root path not uploaded). Not part of `npm test` (needs Postgres); CI job `platform` runs it. Browser check (2026-12-12, headless Chromium through the Cloudflare Tunnel): a sign-up form post now reaches validation. Before the fix, the `no-referrer` policy made Chromium send `Origin: null`, and the post got 403.
 - Docker (manual, 2026-12-10): `docker compose build` + `up` against a scratch `DEVFORGE_HOME` — container healthy, listener on host `127.0.0.1` only, page 200, API 401 without token / 403 with a foreign Host / 200 with token, session DELETE persisted to the mounted store
-- `devforge-ai` CLI black-box: 16 (exit codes, `--json` contract, non-interactive denial, init, mode/hint/history/session, verify, explain refusals, independent-mode exit 6, dashboard start/auth/shutdown)
-- `devforge-vscode`: 15 — the **bundled** extension loaded against a fake `vscode` module: command registration matches `package.json`, CSP, webview protocol, learning-mode withholding, hint, explain selection/error, sensitive-file refusal, shared mode, diff-then-apply approval, run-tests approval, verification evidence, SecretStorage key use, malformed-message rejection.
+- `devforge-ai` CLI black-box: 17 (exit codes, `--json` contract, non-interactive denial, init, mode/hint/history/session, verify, explain refusals, independent-mode exit 6, dashboard start/auth/shutdown, provider set/list with hosted presets and override notice)
+- `devforge-vscode`: 16 — the **bundled** extension loaded against a fake `vscode` module: command registration matches `package.json`, CSP, webview protocol, learning-mode withholding, hint, explain selection/error, sensitive-file refusal, shared mode, diff-then-apply approval, run-tests approval, verification evidence, SecretStorage key use, provider/model picker (saves to user config, warns on project override), malformed-message rejection.
 - `npm run typecheck`: clean. `npm audit`: 0 vulnerabilities.
 - `.vsix` installed successfully with the VS Code 1.135 server CLI into a throwaway extensions dir.
 - Dashboard views rendered in headless Chromium (light/dark/390 px) with no CSP/console errors — manual check, not an automated test.

@@ -5,10 +5,16 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Providers: `openai`, `azure` (Azure AI Foundry / Azure OpenAI), `groq` and `gemini`, alongside `anthropic`, `openai-compatible` and `mock`.
+- New commands: `devforge provider list` and `devforge provider models [id]`, which lists the models your key can use.
+- New VS Code command: **DevForge: Choose Provider and Model**.
+- The web platform's landing page and empty dashboard now show how to install the CLI.
 - Optional Cloudflare Tunnel for the web platform (`docker-compose.cloudflare.yml`).
 - Compose networks now separate the services: the tunnel reaches only the platform, the database network is internal, and the local dashboard is on its own network.
 
 ### Fixed
+- `devforge provider set <id> --model <m>` ignored `--model`, because the global `--model` flag captured it.
+- A CLI test assumed `/etc/hostname` exists, which isn't true on macOS.
 - Sign-up, log-in and other form posts returned 403 in real browsers. The `Referrer-Policy: no-referrer` header made browsers send `Origin: null`. The policy is now `same-origin`, and `Origin: null` is accepted only when `Sec-Fetch-Site: same-origin` vouches for it.
 - `safeResolve` resolves symlinks in the workspace root before checking a path. Before, a workspace under a symlinked path (for example the macOS temp folder) had its own files rejected.
 

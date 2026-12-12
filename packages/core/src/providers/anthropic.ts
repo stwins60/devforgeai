@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { DevForgeError } from '../errors.js';
 import { redactSecrets } from '../security/secrets.js';
-import type { AIProvider, ModelRequest, StreamEvent } from './types.js';
+import type { AIProvider, ModelInfo, ModelRequest, StreamEvent } from './types.js';
 
 export interface AnthropicProviderOptions {
   apiKey: string;
@@ -29,6 +29,16 @@ export class AnthropicProvider implements AIProvider {
       /* keep raw */
     }
     return host === 'api.anthropic.com' ? 'api.anthropic.com (Anthropic Claude API)' : `${url} (Anthropic-compatible endpoint via ANTHROPIC_BASE_URL)`;
+  }
+
+  async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
+    const out: ModelInfo[] = [];
+    try {
+      for await (const m of this.client.models.list({ limit: 100 }, { signal })) out.push({ id: m.id, displayName: m.display_name });
+    } catch (err) {
+      throw mapAnthropicError(err);
+    }
+    return out;
   }
 
   async *stream(req: ModelRequest, signal?: AbortSignal): AsyncIterable<StreamEvent> {

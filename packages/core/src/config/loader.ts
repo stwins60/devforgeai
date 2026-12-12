@@ -14,18 +14,14 @@ import {
   type ResolvedConfig,
 } from './schema.js';
 import { orgPolicyPath, projectConfigPath, userConfigPath } from './paths.js';
+import { PROVIDER_PRESETS } from '../providers/presets.js';
 
-export const DEFAULT_MODELS: Record<ProviderId, string | undefined> = {
-  anthropic: 'claude-opus-5-5',
-  'openai-compatible': undefined, // must be configured explicitly: endpoints differ
-  mock: 'mock-mentor-1',
-};
+const PROVIDER_IDS = ProviderIdSchema.options;
 
-export const DEFAULT_KEY_ENV: Record<ProviderId, string> = {
-  anthropic: 'ANTHROPIC_API_KEY',
-  'openai-compatible': 'OPENAI_API_KEY',
-  mock: 'DEVFORGE_MOCK_KEY',
-};
+/** Default model per provider (undefined → must be configured; see PROVIDER_PRESETS). */
+export const DEFAULT_MODELS = Object.fromEntries(PROVIDER_IDS.map((id) => [id, PROVIDER_PRESETS[id].defaultModel])) as Record<ProviderId, string | undefined>;
+
+export const DEFAULT_KEY_ENV = Object.fromEntries(PROVIDER_IDS.map((id) => [id, PROVIDER_PRESETS[id].keyEnv])) as Record<ProviderId, string>;
 
 /** Overrides from CLI flags — highest precedence below organisation policy. */
 export interface ConfigOverrides {

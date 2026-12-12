@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
-import { MODE_PROFILES, MODES, type ApprovalRequest } from '@devforge/core';
+import { MODE_PROFILES, MODES, PROVIDER_PRESETS, ProviderIdSchema, createProvider, providerOverrideNotice, setUserProvider, type ApprovalRequest } from '@devforge/core';
 import { MentorController, type EditorHost } from './controller.js';
 import { isFromWebview, type ToWebview } from './protocol.js';
 import { renderWebviewHtml } from './webview.js';
@@ -251,16 +251,90 @@ export function activate(context: vscode.ExtensionContext): void {
       void vscode.window.showErrorMessage(`DevForge: ${(e as Error).message}`);
     }
   });
-  reg('devforge.setApiKey', async () => {
-    const env = await vscode.window.showQuickPick(['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'Other…'], { placeHolder: 'Which key? (matches ai.api_key_env in your DevForge config)' });
-    if (!env) return;
-    const name = env === 'Other…' ? await vscode.window.showInputBox({ prompt: 'Environment variable name', validateInput: (v) => (/^[A-Z_][A-Z0-9_]*$/.test(v) ? undefined : 'UPPER_SNAKE_CASE name') }) : env;
-    if (!name) return;
+  /** Store (or with an empty value, remove) a key in VS Code SecretStorage. Returns false if cancelled. */
+  const promptForKey = async (name: string): Promise<boolean> => {
     const value = await vscode.window.showInputBox({ prompt: `Value for ${name} (stored in your OS keychain via VS Code SecretStorage, never in files)`, password: true, ignoreFocusOut: true });
-    if (value === undefined) return;
+    if (value === undefined) return false;
     if (value === '') await context.secrets.delete(SECRET_PREFIX + name);
     else await context.secrets.store(SECRET_PREFIX + name, value);
     void vscode.window.showInformationMessage(value ? `DevForge: ${name} saved to secure storage.` : `DevForge: ${name} removed.`);
+    return true;
+  };
+
+  reg('devforge.selectProvider', async () => {
+    let current;
+    let root: string;
+    try {
+      const engine = await controller.engine();
+      current = engine.config;
+      root = engine.workspace.root;
+    } catch (e) {
+      void vscode.window.showErrorMessage(`DevForge: ${(e as Error).message}`);
+      return;
+    }
+    const items = ProviderIdSchema.options.map((id) => {
+      const p = PROVIDER_PRESETS[id];
+      return { id, label: p.label, description: id === current.ai.provider ? `${id} · current` : id, detail: p.requiresKey ? `Key: ${p.keyEnv}` : 'No key needed' };
+    });
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: `Provider (current: ${current.ai.provider}/${current.ai.model})`, ignoreFocusOut: true });
+    if (!picked) return;
+    const id = picked.id;
+    const preset = PROVIDER_PRESETS[id];
+    const same = id === current.ai.provider;
+
+    let baseUrl: string | undefined = same ? current.ai.baseUrl : undefined;
+    if (preset.requiresBaseUrl) {
+      baseUrl = await vscode.window.showInputBox({ prompt: `${preset.label} endpoint URL`, placeHolder: preset.baseUrlExample, value: baseUrl ?? '', ignoreFocusOut: true });
+      if (!baseUrl) return;
+    }
+    const keyEnv = same ? current.ai.apiKeyEnv : preset.keyEnv;
+    let key = process.env[keyEnv] ?? (await context.secrets.get(SECRET_PREFIX + keyEnv));
+    if (preset.requiresKey && !key) {
+      const choice = await vscode.window.showWarningMessage(`${keyEnv} is not set. Add it now?`, 'Add key', 'Skip');
+      if (choice === 'Add key' && (await promptForKey(keyEnv))) key = await context.secrets.get(SECRET_PREFIX + keyEnv);
+    }
+
+    // Offer the provider's real model list when we can reach it; otherwise type one in.
+    let model: string | undefined;
+    if (id !== 'mock') {
+      let ids: string[] = [];
+      try {
+        const p = createProvider({ ...current, ai: { ...current.ai, provider: id, model: 'listing-models', baseUrl, apiKeyEnv: keyEnv } }, { ...process.env, ...(key ? { [keyEnv]: key } : {}) });
+        ids = p.listModels ? (await p.listModels()).map((m) => m.id) : [];
+      } catch (e) {
+        output.appendLine(`Could not list ${id} models: ${(e as Error).message}`);
+      }
+      const manual = 'Enter a model id…';
+      const choice = ids.length
+        ? await vscode.window.showQuickPick([...ids, manual], { placeHolder: `${preset.label} model (${ids.length} available to your key)`, ignoreFocusOut: true })
+        : manual;
+      if (!choice) return;
+      model =
+        choice === manual
+          ? await vscode.window.showInputBox({ prompt: id === 'azure' ? 'Azure deployment name' : `${preset.label} model id`, placeHolder: preset.modelExample, value: same ? current.ai.model : preset.defaultModel ?? '', ignoreFocusOut: true })
+          : choice;
+      if (!model) return;
+    }
+    try {
+      const r = setUserProvider({ provider: id, model, baseUrl, ...(same && current.ai.apiKeyEnv !== preset.keyEnv ? { apiKeyEnv: current.ai.apiKeyEnv } : {}) });
+      const notice = providerOverrideNotice(root, r.ai);
+      if (notice) void vscode.window.showWarningMessage(`DevForge: ${notice}`);
+      else void vscode.window.showInformationMessage(`DevForge: now using ${r.ai.provider}/${r.ai.model}.`);
+    } catch (e) {
+      void vscode.window.showErrorMessage(`DevForge: ${(e as Error).message}`);
+      return;
+    }
+    await controller.pushState();
+    await refreshStatus();
+  });
+
+  reg('devforge.setApiKey', async () => {
+    const known = [...new Set(ProviderIdSchema.options.filter((id) => PROVIDER_PRESETS[id].requiresKey).map((id) => PROVIDER_PRESETS[id].keyEnv))];
+    const env = await vscode.window.showQuickPick([...known, 'Other…'], { placeHolder: 'Which key? (matches ai.api_key_env in your DevForge config)' });
+    if (!env) return;
+    const name = env === 'Other…' ? await vscode.window.showInputBox({ prompt: 'Environment variable name', validateInput: (v) => (/^[A-Z_][A-Z0-9_]*$/.test(v) ? undefined : 'UPPER_SNAKE_CASE name') }) : env;
+    if (!name) return;
+    if (!(await promptForKey(name))) return;
     await controller.pushState();
   });
 

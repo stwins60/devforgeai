@@ -65,13 +65,13 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 
 **Alpha (v0.1).** It's usable and has tests, but it's young. What is and isn't verified:
 
-- ✅ **127 automated tests pass:**
-  - core: 67
-  - CLI: 16
-  - VS Code extension: 15 (the bundled extension, run against a fake VS Code API)
+- ✅ **133 automated tests pass:**
+  - core: 71
+  - CLI: 17
+  - VS Code extension: 16 (the bundled extension, run against a fake VS Code API)
   - local dashboard: 16
   - web platform end-to-end against PostgreSQL: 13, including the real CLI `login → sync → logout`
-- ✅ The Anthropic provider is tested against a local stub of its streaming format. The OpenAI-compatible provider is tested against a stub too.
+- ✅ The Anthropic provider is tested against a local stub of its streaming format. The OpenAI, Azure, Groq and Gemini presets are tested against stubs too: endpoints, auth headers, token parameter and model listing. None has been called live.
 - ⚠️ **No evaluation against a live model has been done yet.** The quality of real mentor answers is unmeasured.
 - ⚠️ The VS Code extension installs into a real VS Code server, but it hasn't been used in a real VS Code window.
 - ⚠️ The web platform doesn't yet have email verification, password reset, MFA or SSO.
@@ -143,15 +143,37 @@ export ANTHROPIC_API_KEY=...          # default provider: anthropic, model claud
 devforge doctor                       # checks Node, git, config and whether a key is present
 ```
 
-Other providers:
+### Choosing a provider and model
+
+| Provider | `id` | Key variable | Notes |
+|---|---|---|---|
+| Anthropic (default) | `anthropic` | `ANTHROPIC_API_KEY` | default model `claude-opus-5-5` |
+| OpenAI | `openai` | `OPENAI_API_KEY` | |
+| Azure AI Foundry / Azure OpenAI | `azure` | `AZURE_OPENAI_API_KEY` | needs `--base-url https://<resource>.openai.azure.com/openai/v1`; the model is your **deployment name** |
+| Groq | `groq` | `GROQ_API_KEY` | |
+| Google Gemini | `gemini` | `GEMINI_API_KEY` | uses Gemini's OpenAI-compatible endpoint |
+| Ollama, vLLM, LM Studio, gateways | `openai-compatible` | optional | `--base-url http://localhost:11434/v1` |
+| Offline demo | `mock` | none | not a real model |
 
 ```bash
-# Local models via Ollama (or any OpenAI-compatible server)
-devforge provider set openai-compatible --model llama3.1 --base-url http://localhost:11434/v1
+devforge provider list                 # all providers, and whether each key is set
+export GROQ_API_KEY=...
+devforge provider models groq          # the models your key can use, straight from the provider
+devforge provider set groq --model <model-id>
+devforge provider show                 # what's in effect here and where data goes
 
-# OpenAI or a gateway
-devforge provider set openai-compatible --model <model> --api-key-env OPENAI_API_KEY
+# Azure: point at your resource and use the deployment name as the model
+devforge provider set azure --base-url https://<resource>.openai.azure.com/openai/v1 --model <deployment>
 ```
+
+DevForge doesn't guess default models for OpenAI, Azure, Groq or Gemini, because model ids change too often. Pick one from `devforge provider models`.
+
+How settings are applied:
+- The choice is saved in your user config (`~/.devforge/config.yaml`), never in the repository.
+- Endpoints and key variable names are honoured only from your user config, so a repository can't redirect your code or your key.
+- If a repository's `.devforge/config.yaml` pins a provider, it takes precedence there, and `provider set` tells you so.
+- For one command, use `--provider <id> --model <model>`.
+- In VS Code, run **DevForge: Choose Provider and Model**. It lists your key's models and stores keys in the OS keychain.
 
 There is no silent fallback between providers. If the configured one fails, you get a clear error (exit code 4).
 
@@ -347,7 +369,7 @@ The organisation policy then applies its limits on top of all of these.
 
 | Env var | Purpose |
 |---|---|
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Provider keys (or any name you set with `--api-key-env`) |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `AZURE_OPENAI_API_KEY` / `GROQ_API_KEY` / `GEMINI_API_KEY` | Provider keys (or any name you set with `--api-key-env`) |
 | `DEVFORGE_HOME` | Local data directory (default `~/.devforge`) |
 | `DEVFORGE_PLATFORM_URL` | Default URL for `devforge login` |
 | `DEVFORGE_ORG_POLICY` | Path to an organisation policy file |

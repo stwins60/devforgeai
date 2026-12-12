@@ -64,3 +64,22 @@ test('organisation policy ceilings cannot be loosened', () => {
   assert.throws(() => resolveConfig(root, { provider: 'anthropic' }, env), (e: DevForgeError) => e.code === 'policy_blocked');
   assert.throws(() => resolveConfig(root, { provider: 'mock', mode: 'production' }, env), (e: DevForgeError) => e.code === 'policy_blocked');
 });
+
+test('setUserProvider: validates and writes only to the user config', async () => {
+  const { setUserProvider } = await import('../src/config/user-provider.js');
+  const { readFileSync, statSync } = await import('node:fs');
+  const env = testEnv();
+  assert.throws(() => setUserProvider({ provider: 'groq' }, env), (e: DevForgeError) => e.code === 'usage' && /requires a model/.test(e.message));
+  assert.throws(() => setUserProvider({ provider: 'azure', model: 'dep' }, env), (e: DevForgeError) => /base URL/.test(e.message));
+  assert.throws(() => setUserProvider({ provider: 'azure', model: 'dep', baseUrl: 'http://r.openai.azure.com/openai/v1' }, env), (e: DevForgeError) => /https/.test(e.message));
+  assert.throws(() => setUserProvider({ provider: 'nope', model: 'x' }, env), (e: DevForgeError) => e.code === 'usage');
+  assert.throws(() => setUserProvider({ provider: 'gemini', model: 'sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }, env), (e: DevForgeError) => e.code === 'config_secret_detected');
+  // Local OpenAI-compatible servers may use plain http.
+  setUserProvider({ provider: 'openai-compatible', model: 'llama3.1', baseUrl: 'http://192.168.1.5:11434/v1' }, env);
+  const r = setUserProvider({ provider: 'azure', model: 'my-gpt', baseUrl: 'https://r.openai.azure.com/openai/v1' }, env);
+  assert.equal(r.keyEnv, 'AZURE_OPENAI_API_KEY');
+  const text = readFileSync(r.path, 'utf8');
+  assert.match(text, /provider: azure/);
+  assert.match(text, /base_url: https:\/\/r\.openai\.azure\.com/);
+  assert.equal(statSync(r.path).mode & 0o777, 0o600);
+});
