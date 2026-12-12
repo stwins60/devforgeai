@@ -1,6 +1,16 @@
 import { hostname } from 'node:os';
 import { Command } from 'commander';
-import { DevForgeError, LocalStore, type Evidence, type Session } from '@devforge/core';
+import {
+  DevForgeError,
+  LocalStore,
+  MODEL_ID_PATTERN,
+  WEB_SETTINGS_PROVIDERS,
+  isAzureEndpoint,
+  readUserProvider,
+  setUserProvider,
+  type Evidence,
+  type Session,
+} from '@devforge/core';
 import { deleteCredentials, readCredentials, validatePlatformUrl, writeCredentials, type Credentials } from '../credentials.js';
 import { openBrowser } from './dashboard.js';
 import { c, info, isInteractive, printJson, type GlobalOptions } from '../ui.js';
@@ -37,9 +47,69 @@ async function call<T>(url: string, path: string, init: { method?: string; token
   try {
     data = (await res.json()) as T & ApiErrorBody;
   } catch {
+    if (res.status === 404) return { status: 404, data: {} as T & ApiErrorBody }; // e.g. an older platform without this route
     throw new DevForgeError('platform_error', `Unexpected response from ${url}${path} (HTTP ${res.status}).`);
   }
   return { status: res.status, data };
+}
+
+interface RemoteSettings {
+  provider: string;
+  model: string;
+  baseUrl: string | null;
+  updatedAt: string;
+}
+
+type SettingsOutcome =
+  | { status: 'none' }
+  | { status: 'unchanged'; provider: string; model: string }
+  | { status: 'applied' | 'would_apply'; provider: string; model: string; baseUrl: string | null; previous: string | null }
+  | { status: 'rejected'; reason: string };
+
+/**
+ * Apply the provider/model chosen on the web Settings page to ~/.devforge/config.yaml.
+ * The server is not trusted to pick arbitrary endpoints: only hosted presets are accepted, and an endpoint
+ * only for Azure on an Azure hostname — so a compromised platform can't redirect your code or your key.
+ */
+async function applyRemoteSettings(url: string, token: string, dryRun: boolean): Promise<SettingsOutcome> {
+  const r = await call<{ settings: RemoteSettings | null }>(url, '/api/v1/settings', { method: 'GET', token });
+  if (r.status === 404) return { status: 'none' }; // older platform without Settings
+  if (r.status !== 200) throw new DevForgeError('platform_error', r.data.message ?? `Fetching settings failed (HTTP ${r.status}).`);
+  const s = r.data.settings;
+  if (!s) return { status: 'none' };
+  if (!(WEB_SETTINGS_PROVIDERS as readonly string[]).includes(s.provider)) return { status: 'rejected', reason: `unsupported provider "${String(s.provider)}"` };
+  if (typeof s.model !== 'string' || !MODEL_ID_PATTERN.test(s.model)) return { status: 'rejected', reason: 'invalid model id' };
+  const baseUrl = s.provider === 'azure' ? s.baseUrl : null;
+  if (s.provider === 'azure' && (!baseUrl || !isAzureEndpoint(baseUrl))) return { status: 'rejected', reason: 'Azure endpoint must be an https Azure hostname' };
+
+  const current = readUserProvider();
+  if (current?.provider === s.provider && current.model === s.model && (current.base_url ?? null) === baseUrl) {
+    return { status: 'unchanged', provider: s.provider, model: s.model };
+  }
+  const previous = current?.provider ? `${current.provider}/${current.model ?? '?'}` : null;
+  if (!dryRun) {
+    // Keep a custom key variable only when the provider stays the same (it names a variable, never a key).
+    const apiKeyEnv = current?.provider === s.provider ? current.api_key_env : undefined;
+    setUserProvider({ provider: s.provider, model: s.model, baseUrl: baseUrl ?? undefined, apiKeyEnv });
+  }
+  return { status: dryRun ? 'would_apply' : 'applied', provider: s.provider, model: s.model, baseUrl, previous };
+}
+
+function describeSettings(o: SettingsOutcome): string | null {
+  switch (o.status) {
+    case 'none':
+      return null;
+    case 'unchanged':
+      return c.dim(`Model settings unchanged: ${o.provider}/${o.model}.`);
+    case 'rejected':
+      return c.yellow(`Ignored model settings from the platform: ${o.reason}.`);
+    default:
+      return (
+        (o.status === 'applied' ? c.green('✓ Applied model settings: ') : 'Would apply model settings: ') +
+        `${o.provider}/${o.model}${o.baseUrl ? ` at ${o.baseUrl}` : ''}${o.previous ? c.dim(` (was ${o.previous})`) : ''}` +
+        (o.status === 'applied' ? c.dim(' → ~/.devforge/config.yaml. Check: devforge provider show') : '')
+      );
+  }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -136,7 +206,8 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
     .command('sync')
     .description('Upload your local sessions and competency evidence to your web account')
     .option('--include-transcripts', 'also upload conversation text (default: metadata only)')
-    .action(async (cmd: { includeTranscripts?: boolean }) => {
+    .option('--no-settings', "don't apply the provider/model chosen on the web Settings page")
+    .action(async (cmd: { includeTranscripts?: boolean; settings: boolean }) => {
       const o = opts();
       const creds = readCredentials();
       if (!creds) throw new DevForgeError('not_authenticated', 'Not logged in.', 'Run `devforge login` first.');
@@ -150,8 +221,13 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
 
       const summary = { url: creds.url, projects: projects.length, sessions: sessions.length, evidence: evidence.length, transcripts: Boolean(cmd.includeTranscripts) };
       if (o.dryRun) {
-        if (o.json) printJson({ dryRun: true, ...summary });
-        else info(`Would upload ${plural(summary.projects, 'project')}, ${plural(summary.sessions, 'session')} (${summary.transcripts ? 'with' : 'without'} transcripts) and ${plural(summary.evidence, 'evidence record')} to ${creds.url}.`);
+        const settings = cmd.settings ? await applyRemoteSettings(creds.url, creds.token, true) : null;
+        if (o.json) printJson({ dryRun: true, ...summary, settings });
+        else {
+          info(`Would upload ${plural(summary.projects, 'project')}, ${plural(summary.sessions, 'session')} (${summary.transcripts ? 'with' : 'without'} transcripts) and ${plural(summary.evidence, 'evidence record')} to ${creds.url}.`);
+          const line = settings && describeSettings(settings);
+          if (line) info(line);
+        }
         return;
       }
 
@@ -166,11 +242,15 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
         if (r.status === 401) throw new DevForgeError('not_authenticated', 'Your login was revoked or has expired.', 'Run `devforge login --force`.');
         if (r.status !== 200) throw new DevForgeError('platform_error', r.data.message ?? `Sync failed (HTTP ${r.status}).`);
       }
-      if (o.json) printJson({ synced: true, ...summary });
-      else
+      const settings = cmd.settings ? await applyRemoteSettings(creds.url, creds.token, false) : null;
+      if (o.json) printJson({ synced: true, ...summary, settings });
+      else {
         info(
           c.green('✓ Synced') +
             ` ${plural(summary.projects, 'project')}, ${plural(summary.sessions, 'session')}${summary.transcripts ? ' (with transcripts)' : ' (metadata only)'}, ${plural(summary.evidence, 'evidence record')} to ${creds.url}/dashboard`,
         );
+        const line = settings && describeSettings(settings);
+        if (line) info(line);
+      }
     });
 }

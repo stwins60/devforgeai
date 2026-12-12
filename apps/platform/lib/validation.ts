@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MODEL_ID_PATTERN, WEB_SETTINGS_PROVIDERS, isAzureEndpoint } from '@devforge/core/presets';
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 export const passwordSchema = z.string().min(10, 'too_short').max(128, 'too_long');
@@ -50,3 +51,13 @@ export const syncSchema = z.object({
 export type SyncPayload = z.infer<typeof syncSchema>;
 
 export const MAX_SYNC_BYTES = 5 * 1024 * 1024;
+
+/** Provider settings form (/settings). Keys are never part of it. */
+export const providerSettingsSchema = z
+  .object({
+    provider: z.enum(WEB_SETTINGS_PROVIDERS),
+    model: z.string().trim().regex(MODEL_ID_PATTERN, 'model'),
+    baseUrl: z.string().trim().max(300).optional(),
+  })
+  .transform((v) => ({ ...v, baseUrl: v.provider === 'azure' ? v.baseUrl?.replace(/\/+$/, '') || undefined : undefined }))
+  .refine((v) => v.provider !== 'azure' || (v.baseUrl !== undefined && isAzureEndpoint(v.baseUrl)), { message: 'azure_endpoint', path: ['baseUrl'] });

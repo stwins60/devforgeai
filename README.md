@@ -65,12 +65,12 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 
 **Alpha (v0.1).** It's usable and has tests, but it's young. What is and isn't verified:
 
-- ✅ **133 automated tests pass:**
-  - core: 71
+- ✅ **135 automated tests pass:**
+  - core: 72
   - CLI: 17
   - VS Code extension: 16 (the bundled extension, run against a fake VS Code API)
   - local dashboard: 16
-  - web platform end-to-end against PostgreSQL: 13, including the real CLI `login → sync → logout`
+  - web platform end-to-end against PostgreSQL: 14, including the real CLI `login → sync → logout` and Settings applied by `sync`
 - ✅ The Anthropic provider is tested against a local stub of its streaming format. The OpenAI, Azure, Groq and Gemini presets are tested against stubs too: endpoints, auth headers, token parameter and model listing. None has been called live.
 - ⚠️ **No evaluation against a live model has been done yet.** The quality of real mentor answers is unmeasured.
 - ⚠️ The VS Code extension installs into a real VS Code server, but it hasn't been used in a real VS Code window.
@@ -83,7 +83,7 @@ Exact details are in [`IMPLEMENTATION_STATUS.md`](docs/development/IMPLEMENTATIO
 Requirements: **Node ≥ 18.18** (20 or 22 LTS recommended) and **git**.
 
 ```bash
-npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.1.0/devforge-ai-0.1.0.tgz
+npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.1.1/devforge-ai-0.1.1.tgz
 ```
 
 Or from source:
@@ -298,6 +298,16 @@ devforge login --url http://localhost:3000   # prints a code; approve it in the 
 devforge sync                                 # sessions (metadata), competency evidence, project names
 devforge sync --include-transcripts           # also conversation text (opt-in)
 devforge logout                               # revokes this CLI's token on the server
+```
+
+**Settings page.** On the website, **Settings** lets each user choose their provider and model: Anthropic, OpenAI, Azure AI Foundry, Groq or Gemini, plus the Azure endpoint. `devforge sync` then writes that choice to `~/.devforge/config.yaml`; `--no-settings` skips it. API keys are never entered on, sent to or stored by the website: they stay in environment variables on your machine. The CLI checks synced settings again before using them:
+- only the five hosted providers are accepted;
+- an endpoint is accepted only for Azure, and only on an `https` Azure hostname.
+
+So a compromised server can't redirect your code or your key somewhere else.
+
+```bash
+devforge sync --no-settings                   # upload only; keep your local model choice
 ```
 
 <details>

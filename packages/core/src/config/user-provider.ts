@@ -24,6 +24,14 @@ export function providerOverrideNotice(root: string | undefined, chosen: { provi
   return `Saved, but ${by} overrides it here: this folder still uses ${effective.provider}/${effective.model || '(no model)'}.`;
 }
 
+/** The `ai` section of the user config, if any (no project/env layering). */
+export function readUserProvider(env: NodeJS.ProcessEnv = process.env): { provider?: string; model?: string; base_url?: string; api_key_env?: string } | undefined {
+  const path = userConfigPath(env);
+  if (!existsSync(path)) return undefined;
+  const parsed = (parseYaml(readFileSync(path, 'utf8')) as { ai?: Record<string, string> } | null) ?? {};
+  return parsed.ai;
+}
+
 export interface ProviderSelection {
   provider: string;
   model?: string;

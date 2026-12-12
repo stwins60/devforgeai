@@ -13,6 +13,10 @@
     "./competency": {
       "types": "./dist/src/competency/profile.d.ts",
       "default": "./dist/src/competency/profile.js"
+    },
+    "./presets": {
+      "types": "./dist/src/providers/presets.d.ts",
+      "default": "./dist/src/providers/presets.js"
     }
   },
   "scripts": {

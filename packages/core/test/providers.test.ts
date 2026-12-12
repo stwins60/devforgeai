@@ -114,3 +114,12 @@ test('openai-style adapter: listModels sorts ids and strips the Gemini "models/"
   const denied = new OpenAICompatibleProvider({ baseUrl: 'https://x.example/v1', fetchImpl: (async () => new Response('bad key sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', { status: 401 })) as unknown as typeof fetch });
   await assert.rejects(denied.listModels(), (e: DevForgeError) => e.code === 'provider_error' && !/sk-ant-api03/.test(e.message));
 });
+
+test('isAzureEndpoint: only https Azure hostnames, no credentials, no lookalikes', async () => {
+  const { isAzureEndpoint, MODEL_ID_PATTERN } = await import('../src/providers/presets.js');
+  for (const ok of ['https://r.openai.azure.com/openai/v1', 'https://my-proj.services.ai.azure.com/openai/v1', 'https://x.cognitiveservices.azure.com/openai/v1']) assert.ok(isAzureEndpoint(ok), ok);
+  for (const bad of ['http://r.openai.azure.com/openai/v1', 'https://openai.azure.com/', 'https://r.openai.azure.com.evil.example/v1', 'https://evil.example/r.openai.azure.com', 'https://u:p@r.openai.azure.com/v1', 'https://r.openai.azure.com:8443/v1', 'not a url'])
+    assert.ok(!isAzureEndpoint(bad), bad);
+  assert.ok(MODEL_ID_PATTERN.test('gemini-2.5-pro') && MODEL_ID_PATTERN.test('meta-llama/llama-4-scout'));
+  assert.ok(!MODEL_ID_PATTERN.test('has space'));
+});

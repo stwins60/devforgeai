@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, statSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, statSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -295,9 +295,30 @@ test('CLI: devforge login → sync → logout against the platform', { skip: !ex
   assert.equal(dry.code, 0, dry.err);
   assert.equal(JSON.parse(dry.out).sessions, 1);
 
+  // Model settings chosen on the website are applied to the CLI's user config by sync.
+  const { token: cliToken } = JSON.parse(readFileSync(credFile, 'utf8'));
+  assert.deepEqual((await req('/api/v1/settings', { token: cliToken })).json(), { settings: null });
+  assert.equal((await req('/api/v1/settings')).status, 401);
+  const saveGemini = await req('/settings/save', { method: 'POST', cookie: s.cookie, form: { provider: 'gemini', model: 'gemini-2.5-pro', baseUrl: 'https://ignored.example' } });
+  assert.match(saveGemini.location, /saved=1/);
+  const api = (await req('/api/v1/settings', { token: cliToken })).json().settings;
+  assert.deepEqual({ provider: api.provider, model: api.model, baseUrl: api.baseUrl }, { provider: 'gemini', model: 'gemini-2.5-pro', baseUrl: null }, 'baseUrl is dropped for non-Azure providers');
+
   const sync = await cli(['sync', '--json']);
   assert.equal(sync.code, 0, sync.err);
-  assert.deepEqual({ ...JSON.parse(sync.out), url: undefined }, { synced: true, url: undefined, projects: 1, sessions: 1, evidence: 0, transcripts: false });
+  const synced = JSON.parse(sync.out);
+  assert.deepEqual({ ...synced, url: undefined, settings: undefined }, { synced: true, url: undefined, projects: 1, sessions: 1, evidence: 0, transcripts: false, settings: undefined });
+  assert.equal(synced.settings.status, 'applied');
+  const userConfig = readFileSync(join(home, 'config.yaml'), 'utf8');
+  assert.match(userConfig, /provider: gemini/);
+  assert.match(userConfig, /model: gemini-2\.5-pro/);
+  assert.equal(JSON.parse((await cli(['sync', '--json'])).out).settings.status, 'unchanged');
+  const az = await req('/settings/save', { method: 'POST', cookie: s.cookie, form: { provider: 'azure', model: 'my-gpt', baseUrl: 'https://my-res.openai.azure.com/openai/v1/' } });
+  assert.match(az.location, /saved=1/);
+  assert.equal(JSON.parse((await cli(['sync', '--no-settings', '--json'])).out).settings, null, '--no-settings leaves config alone');
+  assert.match(readFileSync(join(home, 'config.yaml'), 'utf8'), /provider: gemini/);
+  assert.equal(JSON.parse((await cli(['sync', '--json'])).out).settings.status, 'applied');
+  assert.match(readFileSync(join(home, 'config.yaml'), 'utf8'), /base_url: https:\/\/my-res\.openai\.azure\.com\/openai\/v1\n/);
   const dash = await req('/dashboard', { cookie: s.cookie });
   assert.match(dash.text, /Explain the cache layer/);
   assert.doesNotMatch(dash.text, /secret-path/, 'project roots are never uploaded');
@@ -308,4 +329,29 @@ test('CLI: devforge login → sync → logout against the platform', { skip: !ex
   assert.equal(existsSync(credFile), false);
   const after = await cli(['sync', '--json']);
   assert.equal(after.code, 3, 'not_authenticated after logout');
+});
+
+test('settings: login required, validation, CSRF, and only Azure hostnames for the Azure endpoint', async () => {
+  const anon = await req('/settings');
+  assert.ok([303, 307].includes(anon.status));
+  assert.match(anon.location, /\/login\?next=%2Fsettings|\/login\?next=\/settings/);
+  const s = await signup(`settings.${run}@ex.com`);
+  const page = await req('/settings', { cookie: s.cookie });
+  assert.equal(page.status, 200);
+  for (const label of ['Anthropic', 'OpenAI', 'Azure AI Foundry', 'Groq', 'Google Gemini']) assert.match(page.text, new RegExp(label));
+  assert.match(page.text, /GROQ_API_KEY/);
+  assert.doesNotMatch(page.text, /type="password"/, 'no API key field: keys never go to the server');
+
+  const post = (form, opts = {}) => req('/settings/save', { method: 'POST', cookie: s.cookie, form, ...opts });
+  assert.equal((await post({ provider: 'groq', model: 'llama-3.3-70b-versatile' }, { origin: 'https://evil.example' })).status, 403);
+  assert.match((await post({ provider: 'openai-compatible', model: 'x' })).location, /error=provider/);
+  assert.match((await post({ provider: 'groq', model: 'has spaces' })).location, /error=model/);
+  for (const bad of ['', 'http://my.openai.azure.com/openai/v1', 'https://evil.example/openai/v1', 'https://openai.azure.com.evil.example/v1', 'https://user:pw@r.openai.azure.com/v1']) {
+    assert.match((await post({ provider: 'azure', model: 'dep', baseUrl: bad })).location, /error=azure_endpoint/, bad);
+  }
+  assert.match((await post({ provider: 'groq', model: 'llama-3.3-70b-versatile' })).location, /saved=1/);
+  const visible = (html) => html.replace(/<!-- -->/g, ''); // React text-boundary markers
+  assert.match(visible((await req('/settings', { cookie: s.cookie })).text), /groq \/ llama-3\.3-70b-versatile/);
+  assert.match(visible((await req('/dashboard', { cookie: s.cookie })).text), /groq \/ llama-3\.3-70b-versatile/);
+  assert.doesNotMatch(page.text, /href="[^"]* [^"]*"/, 'no links with spaces (malformed hrefs)');
 });

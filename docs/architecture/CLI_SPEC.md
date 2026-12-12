@@ -43,7 +43,7 @@ There is intentionally **no `--yes`**. Pre-approval must be explicit in `permiss
 | `devforge dashboard [--port n] [--no-open]` | ✅ | Local web dashboard on 127.0.0.1 with a per-run token (URL fragment); `--json` prints `{url}`; runs until Ctrl+C |
 | `devforge login [--url u] [--force]` | ✅ | Connect to a DevForge web account via device login (RFC 8628): prints a code, opens the browser, waits for approval. URL: `--url` › `DEVFORGE_PLATFORM_URL` › previous login › `http://localhost:3000`; https required except localhost. Token saved to `~/.devforge/credentials.json` (0600) |
 | `devforge logout` | ✅ | Revoke this CLI's token on the platform and delete the local credentials |
-| `devforge sync [--include-transcripts]` | ✅ | Upload projects (id + name only), sessions (metadata; message text only with `--include-transcripts`) and evidence. Global `--dry-run` shows counts only |
+| `devforge sync [--include-transcripts] [--no-settings]` | ✅ | Upload projects (id + name only), sessions (metadata; message text only with `--include-transcripts`) and evidence. Then apply the provider/model saved on the web Settings page to the user config, re-validated locally (hosted presets only; endpoint only for Azure on an https Azure hostname). Global `--dry-run` shows counts and what would change. JSON: `settings: null \| {status: none\|unchanged\|applied\|would_apply\|rejected, provider, model, baseUrl?, previous?, reason?}` |
 | `devforge doctor` | ✅ | Environment checks: Node version, git, repo, config validity, provider key presence |
 | `devforge version` | ✅ | Version info |
 | `fix`, `plan`, `build`, `architect`, `learn`, `challenge`, `assess`, `model`, `permissions`, `mcp`, `update` | 🗓 | Not registered until implemented (no placeholders) |

@@ -5,6 +5,8 @@ import { buildProfiles, type SkillProfile } from '@devforge/core/competency';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { INSTALL_COMMANDS, loginCommand } from '@/lib/install';
+import { getSettings } from '@/lib/settings';
+import Link from 'next/link';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
@@ -27,7 +29,7 @@ export default async function Dashboard() {
   if (!user) redirect('/login?next=/dashboard');
 
   const q = db();
-  const [counts, evidenceRows, recent, modes, tokens] = await Promise.all([
+  const [counts, evidenceRows, recent, modes, tokens, settings] = await Promise.all([
     q.query<{ projects: number; sessions: number }>(
       'SELECT (SELECT count(*)::int FROM projects WHERE user_id = $1) AS projects, (SELECT count(*)::int FROM sessions WHERE user_id = $1) AS sessions',
       [user.id],
@@ -44,6 +46,7 @@ export default async function Dashboard() {
       'SELECT id, name, created_at, last_used_at FROM api_tokens WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC',
       [user.id],
     ),
+    getSettings(user.id),
   ]);
 
   const c = counts.rows[0] ?? { projects: 0, sessions: 0 };
@@ -57,6 +60,10 @@ export default async function Dashboard() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Welcome, {user.name}</h1>
         <p className="mt-1 text-sm text-zinc-400">Data here comes from <code className="font-mono">devforge sync</code>. It is visible only to you.</p>
+        <p className="mt-1 text-sm text-zinc-400">
+          Model: {settings ? <code className="font-mono text-zinc-200">{settings.provider} / {settings.model}</code> : 'not chosen here (your CLI uses its own config)'} ·{' '}
+          <Link href="/settings" className="text-forge-400 underline-offset-4 hover:underline">{settings ? 'Change' : 'Choose a provider and model'}</Link>
+        </p>
       </div>
 
       {empty && (

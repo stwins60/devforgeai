@@ -2,9 +2,10 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.1] — 2026-12-12
 
 ### Added
+- Web platform **Settings** page for choosing provider and model (Anthropic, OpenAI, Azure AI Foundry, Groq, Gemini). `devforge sync` applies the choice after re-validating it locally; `--no-settings` skips it. Keys never leave your machine.
 - Providers: `openai`, `azure` (Azure AI Foundry / Azure OpenAI), `groq` and `gemini`, alongside `anthropic`, `openai-compatible` and `mock`.
 - New commands: `devforge provider list` and `devforge provider models [id]`, which lists the models your key can use.
 - New VS Code command: **DevForge: Choose Provider and Model**.

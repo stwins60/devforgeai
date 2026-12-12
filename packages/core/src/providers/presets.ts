@@ -58,7 +58,7 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     modelExample: '<your deployment name>',
     auth: 'api-key',
     maxTokensParam: 'max_completion_tokens',
-    docs: 'https://ai.azure.com/ (Deployments → endpoint and key)',
+    docs: 'https://ai.azure.com/', // Deployments → endpoint, key and deployment name
   },
   groq: {
     label: 'Groq',
@@ -103,3 +103,29 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     docs: '',
   },
 };
+
+/** Providers a user can choose in the web platform's Settings (hosted, fixed or Azure-only endpoints). */
+export const WEB_SETTINGS_PROVIDERS = ['anthropic', 'openai', 'azure', 'groq', 'gemini'] as const satisfies readonly ProviderId[];
+export type WebSettingsProvider = (typeof WEB_SETTINGS_PROVIDERS)[number];
+
+const AZURE_HOST_SUFFIXES = ['.openai.azure.com', '.services.ai.azure.com', '.cognitiveservices.azure.com'];
+
+/**
+ * An Azure OpenAI / AI Foundry endpoint: https, an Azure-owned hostname, no credentials in the URL.
+ * Settings synced from the web platform may only point Azure at these hosts, so a compromised or
+ * malicious server cannot redirect your code and API key somewhere else.
+ */
+export function isAzureEndpoint(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+  const host = u.hostname.toLowerCase();
+  return AZURE_HOST_SUFFIXES.some((s) => host.endsWith(s) && host.length > s.length);
+}
+
+/** Model ids / Azure deployment names: conservative charset, no whitespace or URL syntax. */
+export const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/;

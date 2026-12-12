@@ -24,6 +24,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               {user ? (
                 <>
                   <Link href="/dashboard" className="text-zinc-300 hover:text-white">Dashboard</Link>
+                  <Link href="/settings" className="text-zinc-300 hover:text-white">Settings</Link>
                   <span className="hidden text-zinc-500 sm:inline" title={user.email}>{user.name}</span>
                   <form action="/auth/logout" method="post">
                     <button type="submit" className="rounded-md border border-zinc-700 px-3 py-1.5 text-zinc-200 hover:border-zinc-500 hover:text-white">Log out</button>
