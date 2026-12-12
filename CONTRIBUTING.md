@@ -60,7 +60,7 @@ npm install -g ./release/devforge-ai-<version>.tgz       # try it like a user wo
 - **First npm publish** (creates the package, from your machine):
   ```bash
   npm login
-  npm publish release/devforge-ai-<version>.tgz --access public
+  npm publish ./release/devforge-ai-<version>.tgz --access public
   ```
 - **After that:**
   1. Bump `version` in `apps/cli/package.json`.
