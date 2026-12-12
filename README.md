@@ -7,6 +7,7 @@
 An AI pair for your terminal and editor that lets you dial in *how much* it does for you —
 and keeps an honest, private record of what you can do without it.
 
+[![CI](https://github.com/stwins60/devforgeai/actions/workflows/ci.yml/badge.svg)](https://github.com/stwins60/devforgeai/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Node](https://img.shields.io/badge/node-%E2%89%A518.18%20(CLI)%20%7C%20%E2%89%A520.9%20(web)-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
@@ -64,10 +65,10 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 
 **Alpha (v0.1).** It's usable and has tests, but it's young. What is and isn't verified:
 
-- ✅ **128 automated tests pass:**
-  - core: 68
+- ✅ **126 automated tests pass:**
+  - core: 67
   - CLI: 16
-  - VS Code extension: 16 (the bundled extension, run against a fake VS Code API)
+  - VS Code extension: 15 (the bundled extension, run against a fake VS Code API)
   - local dashboard: 16
   - web platform end-to-end against PostgreSQL: 12, including the real CLI `login → sync → logout`
 - ✅ The Anthropic provider is tested against a local stub of its streaming format. The OpenAI-compatible provider is tested against a stub too.
@@ -82,7 +83,8 @@ Exact details are in [`IMPLEMENTATION_STATUS.md`](docs/development/IMPLEMENTATIO
 Requirements: **Node ≥ 18.18** (20 or 22 LTS recommended) and **git**.
 
 ```bash
-# from a clone of this repository
+git clone https://github.com/stwins60/devforgeai.git
+cd devforgeai
 npm install
 npm run build
 npm link -w devforge-ai            # puts `devforge` on your PATH
@@ -394,7 +396,7 @@ The web platform needs **Node ≥ 20.9**:
 npm run platform:dev                       # needs DATABASE_URL pointing at a Postgres
 # end-to-end tests against a running stack:
 docker compose up -d db platform
-DEVFORGE_PLATFORM_URL=http://localhost:3000 node --test apps/platform/test/
+DEVFORGE_PLATFORM_URL=http://localhost:3000 node --test apps/platform/test/e2e.test.mjs
 ```
 
 Debug the VS Code extension with the **Run DevForge extension** launch configuration in `.vscode/launch.json`.

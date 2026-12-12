@@ -19,7 +19,7 @@ npm run typecheck
 ```
 
 - The CLI and core support Node ≥ 18.18. The web platform (`apps/platform`) needs Node ≥ 20.9.
-- Platform end-to-end tests need Postgres: `docker compose up -d db platform`, then `DEVFORGE_PLATFORM_URL=http://localhost:3000 node --test apps/platform/test/`.
+- Platform end-to-end tests need Postgres: `docker compose up -d db platform`, then `DEVFORGE_PLATFORM_URL=http://localhost:3000 node --test apps/platform/test/e2e.test.mjs`.
 - Use `--provider mock` to exercise the CLI without an API key.
 
 ## Where things live

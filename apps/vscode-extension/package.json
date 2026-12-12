@@ -3,6 +3,14 @@
   "displayName": "DevForge AI",
   "description": "Build faster. Learn continuously. Stay an engineer. AI mentor with progressive, policy-enforced assistance.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://example.invalid/devforge"
+  },
+  "homepage": "https://github.com/stwins60/devforgeai#readme",
+  "bugs": {
+    "url": "https://github.com/stwins60/devforgeai/issues"
+  },
   "version": "0.1.0",
   "publisher": "devforge",
   "private": true,
@@ -151,7 +159,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && node scripts/bundle.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/",
+    "test": "node --test test/*.test.mjs",
     "package": "node scripts/package-vsix.mjs"
   },
   "devDependencies": {
@@ -161,9 +169,5 @@
   },
   "extensionKind": [
     "workspace"
-  ],
-  "repository": {
-    "type": "git",
-    "url": "https://example.invalid/devforge"
-  }
+  ]
 }

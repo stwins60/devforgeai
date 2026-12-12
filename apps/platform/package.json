@@ -4,6 +4,15 @@
   "private": true,
   "description": "DevForge web platform: landing page, accounts (signup/login/logout), CLI device login and synced dashboard",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stwins60/devforgeai.git",
+    "directory": "apps/platform"
+  },
+  "homepage": "https://github.com/stwins60/devforgeai#readme",
+  "bugs": {
+    "url": "https://github.com/stwins60/devforgeai/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=20.9.0"
@@ -14,7 +23,7 @@
     "start": "node scripts/migrate.mjs && next start",
     "migrate": "node scripts/migrate.mjs",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node --test test/"
+    "test:e2e": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@devforge/core": "0.1.0",

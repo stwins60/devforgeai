@@ -4,6 +4,14 @@
   "version": "0.1.0",
   "description": "DevForge AI \u2014 Build faster. Learn continuously. Stay an engineer.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stwins60/devforgeai.git"
+  },
+  "homepage": "https://github.com/stwins60/devforgeai#readme",
+  "bugs": {
+    "url": "https://github.com/stwins60/devforgeai/issues"
+  },
   "type": "module",
   "workspaces": [
     "packages/core",
@@ -17,7 +25,7 @@
   },
   "scripts": {
     "build": "npm run build -w @devforge/core && npm run build -w @devforge/web && npm run build -w devforge-ai && npm run build -w devforge-vscode",
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "npm run build -w @devforge/core && npm run build -w @devforge/web && npm run typecheck --workspaces",
     "test": "npm run build && npm test --workspaces --if-present",
     "clean": "rm -rf packages/*/dist apps/*/dist",
     "devforge": "node apps/cli/dist/index.js",

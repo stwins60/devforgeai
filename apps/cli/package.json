@@ -4,6 +4,15 @@
   "private": true,
   "description": "DevForge AI command-line interface",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stwins60/devforgeai.git",
+    "directory": "apps/cli"
+  },
+  "homepage": "https://github.com/stwins60/devforgeai#readme",
+  "bugs": {
+    "url": "https://github.com/stwins60/devforgeai/issues"
+  },
   "type": "module",
   "bin": {
     "devforge": "dist/src/index.js"
@@ -11,7 +20,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && chmod +x dist/src/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test dist/test/"
+    "test": "node --test dist/test/*.test.js"
   },
   "dependencies": {
     "commander": "13.1.0",

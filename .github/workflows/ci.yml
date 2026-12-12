@@ -59,6 +59,6 @@ jobs:
           npm start -w @devforge/platform > platform.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:3000/api/health && exit 0; sleep 1; done
           cat platform.log; exit 1
-      - run: node --test apps/platform/test/
+      - run: node --test apps/platform/test/e2e.test.mjs
         env:
           DEVFORGE_PLATFORM_URL: http://localhost:3000

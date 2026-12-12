@@ -54,14 +54,14 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 
 ## Test results (actually executed)
 
-`npm test` on Node v18.19.1 / Linux, 2026-12-10 — **116 passed, 0 failed**:
+`npm test` from a fresh clone on Node v18.19.1 and v22.24.0 / Linux, 2026-12-11 — **114 passed, 0 failed**. (Earlier reports said 116: running `node --test <dir>` also counted two helper modules, `helpers.js` and `fake-vscode.cjs`, as passing test files. Test scripts now list `*.test.*` files explicitly, which also fixes Node 22, where directory arguments are no longer accepted.)
 
-- `@devforge/core`: 68 (output guard, policy, security, config, context, tools/executor, providers, engine end-to-end, verification, competency)
+- `@devforge/core`: 67 (output guard, policy, security, config, context, tools/executor, providers, engine end-to-end, verification, competency)
 - `@devforge/web`: 16 (token/Host/CSP/headers, traversal, API shapes, delete, no directory creation on unknown ids, container mode)
 - `@devforge/platform` end-to-end (2026-12-10, Node 22 against `docker compose up db platform`): **12 passed, 0 failed** — landing/auth pages, dashboard requires login, CSRF (cross-origin and Origin-less posts → 403), validation, signup → dashboard → logout kills the server session → login, uniform login errors, open-redirect attempts, per-account throttle, device flow approve/deny/single-use, sync auth/validation/idempotence/tenant isolation, token revoke, and the real CLI `login → sync → logout` (credentials file 0600, project root path not uploaded). Not part of `npm test` (needs Postgres); CI job `platform` runs it.
 - Docker (manual, 2026-12-10): `docker compose build` + `up` against a scratch `DEVFORGE_HOME` — container healthy, listener on host `127.0.0.1` only, page 200, API 401 without token / 403 with a foreign Host / 200 with token, session DELETE persisted to the mounted store
 - `devforge-ai` CLI black-box: 16 (exit codes, `--json` contract, non-interactive denial, init, mode/hint/history/session, verify, explain refusals, independent-mode exit 6, dashboard start/auth/shutdown)
-- `devforge-vscode`: 16 — the **bundled** extension loaded against a fake `vscode` module: command registration matches `package.json`, CSP, webview protocol, learning-mode withholding, hint, explain selection/error, sensitive-file refusal, shared mode, diff-then-apply approval, run-tests approval, verification evidence, SecretStorage key use, malformed-message rejection.
+- `devforge-vscode`: 15 — the **bundled** extension loaded against a fake `vscode` module: command registration matches `package.json`, CSP, webview protocol, learning-mode withholding, hint, explain selection/error, sensitive-file refusal, shared mode, diff-then-apply approval, run-tests approval, verification evidence, SecretStorage key use, malformed-message rejection.
 - `npm run typecheck`: clean. `npm audit`: 0 vulnerabilities.
 - `.vsix` installed successfully with the VS Code 1.135 server CLI into a throwaway extensions dir.
 - Dashboard views rendered in headless Chromium (light/dark/390 px) with no CSP/console errors — manual check, not an automated test.
