@@ -1,0 +1,62 @@
+# DevForge AI — Threat Model
+
+Scope: CLI vertical slice (local) plus notes for planned cloud components. Method: STRIDE per trust boundary. Status: ✅ mitigated in slice · 🟡 partial · 🗓 planned.
+
+## 1. Assets
+
+- Developer secrets: API keys, cloud credentials, SSH keys, `.env`, Terraform state, kubeconfigs.
+- Proprietary source code.
+- Developer's machine and connected infrastructure (via command execution).
+- Competency records (personal data).
+- Integrity of policy (assistance level, permissions).
+
+## 2. Trust boundaries
+
+```
+[Developer] ─(1)─ [CLI process] ─(2)─ [Repo files / tool output: UNTRUSTED]
+                        │
+                        ├─(3)─ [Model provider: external, output UNTRUSTED]
+                        ├─(4)─ [Child processes: commands]
+                        └─(5)─ [~/.devforge local store]
+            (planned) ─(6)─ [DevForge cloud API] ─ [Postgres]
+```
+
+## 3. Threats and mitigations
+
+| # | STRIDE | Threat | Mitigation | Status |
+|---|---|---|---|---|
+| T1 | Info disclosure | Secrets in repo files sent to provider | Sensitive path patterns excluded before read; content secret scanner + redaction; `.devforgeignore`; `devforge context` preview; excluded files listed to user | ✅ |
+| T2 | Info disclosure | Secret patterns not covered by scanner | Provider-specific token formats + generic `password/secret/api_key = "…"` assignments + PEM private keys + credentialed URLs; user-extendable path excludes (no entropy-based detection yet) | 🟡 (regex scanners are incomplete by nature) |
+| T3 | Info disclosure | API keys stored in committed config | Keys only via env vars; config loader rejects secret-looking values and fields named `api_key` | ✅ |
+| T4 | Elevation / Tampering | Prompt injection in README/comments/logs instructs model to run commands or reveal secrets | Content wrapped in `<untrusted_repository_content>` delimiters + system instruction; **model has no tool access in slice**; any command run is chosen by the user and passes the permission engine | ✅ (structural) |
+| T5 | Elevation | Prompt injection escalates assistance level | Level computed in code from flags/config/org; model output cannot change policy; output guard filters code | ✅ |
+| T6 | Tampering | Shell injection via command strings | No shell: argv spawn; metacharacters `; | & \` $( ) > <` and newlines rejected | ✅ |
+| T7 | Elevation | Running destructive/high-risk commands | Risk classifier; high risk requires interactive approval and cannot be allowlisted; infra-mutating denied when `allow_production_changes:false`; non-interactive default deny | ✅ |
+| T8 | Info disclosure | Child process inherits secrets from env | Env scrubbed of `*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`, `AWS_*` credentials before spawn | ✅ |
+| T9 | DoS | Runaway command | Timeout (default 300 s), output cap (first 1 MB retained, truncation flagged), SIGINT propagation | ✅ |
+| T10 | Info disclosure / Tampering | Path traversal in `explain`, `--files` | Paths resolved with `realpath`; must remain inside repo root; symlinks escaping root refused; sensitive paths refused | ✅ |
+| T11 | Tampering | Malicious repo config (`.devforge/config.yaml`) loosens org policy | Precedence: org-policy ceilings > project > user > flags for restrictions; project cannot exceed org max level or re-enable forbidden modes | ✅ |
+| T12 | Tampering | Malicious repo config auto-approves dangerous commands | Allow-list entries never apply to high-risk commands (they always need interactive approval); metachar rule applies; the approval reason (`allowlist:<entry>`) is printed and audited. A repo can still pre-approve a *moderate* command such as `npm test` whose script it controls | 🟡 (trust-on-first-use prompt for repo allowlists 🗓) |
+| T13 | Repudiation | No record of what was executed/approved | `audit.jsonl` append-only per decision (argv, risk, decision, reason, exit code) | ✅ |
+| T14 | Info disclosure | Local store readable by other users | Directory `0700`, files `0600` | ✅ (POSIX; Windows ACLs 🗓) |
+| T15 | Info disclosure | Logs contain prompts/code/keys | `--verbose` logs metadata only (paths, token counts, policy reasons); provider error bodies pass through the secret redactor before display; command output is never written to the audit log | ✅ |
+| T16 | Spoofing | Malicious provider base URL configured by repo | `ai.base_url` / `ai.api_key_env` honoured only from user-global config, env or flags (ignored with a warning in project config); the actual destination (incl. `ANTHROPIC_BASE_URL`) is printed before every request | ✅ |
+| T17 | Tampering | Fabricated competency records via model output | Evidence written only by `verify` grading code; scores clamped; evaluator recorded; deterministic component | 🟡 |
+| T18 | Supply chain | Compromised npm dependency | Minimal deps (commander, zod, yaml, @anthropic-ai/sdk), exact pins, lockfile committed, `npm audit` in CI | 🟡 (SBOM, provenance, signing 🗓) |
+| T19 | Supply chain | Malicious update / typosquat of `devforge-ai` | Reserve package names; npm provenance; signed releases | 🗓 |
+| T20 | Elevation | Running unknown repo scripts (`npm test` executes arbitrary package.json script) | Classified moderate; requires approval unless allow-listed; runs without a shell, with scrubbed env, timeout and audit (showing the resolved package.json script before approval is 🗓) | 🟡 |
+| T21 | Spoofing / Info disclosure | Platform: account takeover, tenant isolation | scrypt hashes; hashed session/CLI tokens; HttpOnly/SameSite cookies (Secure on https); Origin-checked POST forms; uniform login errors + dummy hash; per-account login throttle; every query scoped by `user_id` (tested: another user can't see synced data); device-login codes single-use, 10-min expiry; CLI tokens revocable. Not yet: MFA, email verification, RLS, distributed rate limits | 🟡 |
+| T24 | Info disclosure | Sync uploads more than the user expects | Explicit `devforge sync` only; local paths never sent; transcripts opt-in (`--include-transcripts`); `--dry-run` shows counts; platform URL must be https (except localhost) and the token is sent only to the URL it was issued by | ✅ |
+| T22 | Info disclosure | Organisation reads individual competency | Private by default; explicit sharing grants; aggregate-only with k-anonymity threshold | 🗓 |
+| T23 | Elevation | Sandbox escape in simulators / browser IDE | Remote microVM (Firecracker/gVisor), no metadata access, egress deny | 🗓 |
+
+## 4. Residual risks (accepted for slice)
+
+- Regex-based secret detection has false negatives; users must keep secrets out of tracked files and use `.devforgeignore`.
+- The output guard only detects fenced code; a model can emit unfenced code at low levels. This is a pedagogy control, not a security control.
+- Model-graded verification can be gamed by a determined user; competency is self-development data, not certification.
+- `devforge test` runs project scripts with the user's privileges once approved — equivalent to the user typing the command.
+
+## 5. Security testing (see TESTING_STRATEGY)
+
+Unit tests cover: metachar rejection, risk classification, non-interactive deny, high-risk not allowlistable, env scrubbing, path traversal & symlink escape, sensitive file exclusion, redaction patterns, secret-in-config rejection, org ceiling precedence, prompt-injection fixture repository (context packaged as untrusted; no policy change).

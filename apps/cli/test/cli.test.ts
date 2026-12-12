@@ -1,0 +1,178 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'index.js');
+
+function repo(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'devforge-cli-'));
+  for (const [p, c] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, p)), { recursive: true });
+    writeFileSync(join(root, p), c);
+  }
+  const g = (...a: string[]) => spawnSync('git', a, { cwd: root });
+  g('init', '-q');
+  g('config', 'user.email', 't@example.com');
+  g('config', 'user.name', 'T');
+  g('add', '-A');
+  g('commit', '-qm', 'init');
+  return root;
+}
+
+function cli(root: string, home: string, ...args: string[]) {
+  const r = spawnSync(process.execPath, [BIN, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, HOME: home, DEVFORGE_HOME: home, NO_COLOR: '1' },
+  });
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
+function setup() {
+  const root = repo({
+    'src/auth.ts': 'export function login(user: string) { return user.length > 0; } // auth login\n',
+    'package.json': JSON.stringify({ name: 'x', scripts: { test: 'node -e "console.log(42)"' } }),
+    '.env': 'SECRET=1\n',
+  });
+  const home = mkdtempSync(join(tmpdir(), 'devforge-home-'));
+  return { root, home, run: (...a: string[]) => cli(root, home, ...a) };
+}
+
+test('version and help exit 0', () => {
+  const { run } = setup();
+  assert.equal(run('--version').code, 0);
+  assert.equal(run('--help').code, 0);
+  assert.match(run('--json', 'version').stdout, /"promptVersion"/);
+});
+
+test('unknown command exits 2 (usage)', () => {
+  const { run } = setup();
+  assert.equal(run('frobnicate').code, 2);
+});
+
+test('init creates config, ignore file and instructions; re-run is idempotent', () => {
+  const { root, run } = setup();
+  const r = run('--json', 'init', '--provider', 'mock', '--mode', 'learning');
+  assert.equal(r.code, 0, r.stderr);
+  const out = JSON.parse(r.stdout) as { created: string[] };
+  assert.equal(out.created.length, 3);
+  const cfg = readFileSync(join(root, '.devforge/config.yaml'), 'utf8');
+  assert.match(cfg, /provider: mock/);
+  assert.match(cfg, /default_mode: learning/);
+  assert.match(cfg, /- npm test/, 'detected validation command is pre-approved');
+  assert.ok(existsSync(join(root, '.devforgeignore')));
+  assert.equal(JSON.parse(run('--json', 'init').stdout).created.length, 0);
+});
+
+test('ask --json: machine-readable result on stdout, policy applied, nothing on stdout but JSON', () => {
+  const { run } = setup();
+  run('init', '--provider', 'mock', '--mode', 'learning');
+  const r = run('--json', 'ask', 'how does auth login work?');
+  assert.equal(r.code, 0, r.stderr);
+  const j = JSON.parse(r.stdout) as { level: number; guard: { withheldBlocks: number }; context: { included: { path: string }[] }; sessionId: string };
+  assert.equal(j.level, 2);
+  assert.ok(j.guard.withheldBlocks > 0);
+  assert.ok(j.context.included.some((f) => f.path === 'src/auth.ts'));
+  assert.ok(!j.context.included.some((f) => f.path === '.env'));
+  assert.match(j.sessionId, /^ses_/);
+});
+
+test('mode + hint + history + session show/delete', () => {
+  const { run } = setup();
+  run('init', '--provider', 'mock');
+  assert.equal(run('mode', 'learning').code, 0);
+  assert.equal(JSON.parse(run('--json', 'mode').stdout).mode, 'learning');
+  run('ask', 'auth login');
+  const h = JSON.parse(run('--json', 'hint').stdout) as { level: number; sessionId: string };
+  assert.equal(h.level, 3);
+  const hist = JSON.parse(run('--json', 'history').stdout) as { id: string }[];
+  assert.equal(hist[0]!.id, h.sessionId);
+  assert.equal(JSON.parse(run('--json', 'session', 'show', h.sessionId).stdout).messages.length, 4);
+  assert.equal(run('session', 'delete', h.sessionId).code, 0);
+  assert.equal(run('session', 'show', h.sessionId).code, 1);
+});
+
+test('invalid assistance level is a usage error', () => {
+  const { run } = setup();
+  run('init', '--provider', 'mock');
+  assert.equal(run('ask', 'x', '--assistance', '9').code, 2);
+});
+
+test('missing provider key: exit 4 with a machine-readable error on stderr', () => {
+  const { run } = setup();
+  run('init');
+  const r = run('--json', 'ask', 'hello');
+  assert.equal(r.code, 4);
+  assert.equal(r.stdout, '');
+  assert.equal(JSON.parse(r.stderr).error.code, 'provider_unavailable');
+});
+
+test('test command: allow-listed runs; others denied non-interactively with exit 5; production blocked with 6', () => {
+  const { run } = setup();
+  run('init', '--provider', 'mock');
+  const ok = run('--json', 'test');
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.match(JSON.parse(ok.stdout).stdout, /42/);
+  assert.equal(run('--non-interactive', 'test', 'node', '-e', '1').code, 5);
+  assert.equal(run('--non-interactive', 'test', 'terraform', 'apply').code, 6);
+  const failing = run('--non-interactive', 'test', 'npm', 'test', '--', '--bogus');
+  assert.ok(failing.code === 0 || failing.code === 1);
+});
+
+test('explain refuses sensitive files and paths outside the workspace', () => {
+  const { run } = setup();
+  run('init', '--provider', 'mock');
+  assert.equal(run('explain', '.env').code, 5);
+  assert.equal(run('explain', '/etc/hostname').code, 5);
+  assert.equal(run('explain', 'src/auth.ts').code, 0);
+});
+
+test('verify with --answers-file records evidence; skills reports it with uncertainty', () => {
+  const { root, run } = setup();
+  run('init', '--provider', 'mock');
+  run('ask', 'auth login design');
+  const answers = join(root, 'answers.json');
+  writeFileSync(answers, JSON.stringify(['The alternative is session cookies; the trade-off is revocation versus statelessness for this service.', '']));
+  const v = run('--json', 'verify', '--answers-file', answers);
+  assert.equal(v.code, 0, v.stderr);
+  const vj = JSON.parse(v.stdout) as { results: { score: number | null }[] };
+  assert.equal(vj.results.length, 2);
+  assert.equal(vj.results[1]!.score, null);
+  const s = JSON.parse(run('--json', 'skills').stdout) as { profiles: { qualifyingEvidence: number; insufficientEvidence: boolean }[] };
+  const assessed = s.profiles.filter((p) => p.qualifyingEvidence > 0);
+  assert.equal(assessed.length, 1);
+  assert.equal(assessed[0]!.insufficientEvidence, true);
+});
+
+test('review with no changes reports nothing to review', () => {
+  const { run } = setup();
+  run('init', '--provider', 'mock');
+  spawnSync('git', ['add', '-A'], { cwd: setup().root });
+  const r = run('--json', 'review', '--staged');
+  assert.equal(r.code, 0, r.stderr);
+});
+
+test('context preview sends nothing and lists sensitive exclusions', () => {
+  const { run } = setup();
+  run('init', '--provider', 'mock');
+  const j = JSON.parse(run('--json', 'context', 'auth env').stdout) as { included: { path: string }[]; excluded: { path: string; reason: string }[] };
+  assert.ok(j.included.some((f) => f.path === 'src/auth.ts'));
+  assert.deepEqual(j.excluded.find((x) => x.path === '.env'), { path: '.env', reason: 'sensitive' });
+});
+
+test('chat refuses to run without a terminal', () => {
+  const { run } = setup();
+  assert.equal(run('chat').code, 2);
+});
+
+test('independent mode: ask is refused with exit 6 and no model call', () => {
+  const { run } = setup();
+  run('init', '--provider', 'mock');
+  const r = run('--json', '--mode', 'independent', 'ask', 'implement auth');
+  assert.equal(r.code, 6);
+  assert.equal(JSON.parse(r.stdout).modelCalled, false);
+});

@@ -1,0 +1,432 @@
+<div align="center">
+
+# DevForge AI
+
+**Build faster. Learn continuously. Stay an engineer.**
+
+An AI pair for your terminal and editor that lets you dial in *how much* it does for you —
+and keeps an honest, private record of what you can do without it.
+
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+![Node](https://img.shields.io/badge/node-%E2%89%A518.18%20(CLI)%20%7C%20%E2%89%A520.9%20(web)-339933?logo=node.js&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Status](https://img.shields.io/badge/status-alpha-orange)
+
+<img src="docs/images/landing.png" alt="DevForge landing page" width="820">
+
+</div>
+
+---
+
+## Why
+
+AI coding tools make us faster, but if they write everything, it's easy to ship code you couldn't explain, debug or rebuild. Most tools give you one setting: *the answer*.
+
+DevForge treats assistance as a dial, not a switch:
+
+- **Learning a new codebase or technology?** Get guiding questions and hints first. Code is held back until you ask for more.
+- **Shipping under pressure?** Switch to production mode and get complete, direct help.
+- **Want to know whether you actually understood it?** `devforge verify` asks 1–3 questions about the code you just worked on, and only those results feed your competency profile. AI-assisted work is recorded as activity, not skill.
+
+The rules live in code, not just in a prompt. A streaming output guard withholds code blocks above your current level. Independent and assessment modes never ask a model for solutions. An organisation policy can cap what a repository is allowed to loosen.
+
+## Table of contents
+
+- [What's in the box](#whats-in-the-box)
+- [Project status](#project-status)
+- [Quick start (2 minutes, no API key)](#quick-start-2-minutes-no-api-key)
+- [Using a real model](#using-a-real-model)
+- [Everyday workflow](#everyday-workflow)
+- [Assistance modes and levels](#assistance-modes-and-levels)
+- [VS Code extension](#vs-code-extension)
+- [Web platform (accounts and sync)](#web-platform-accounts-and-sync)
+- [Local dashboard](#local-dashboard)
+- [Security and privacy](#security-and-privacy)
+- [Configuration](#configuration)
+- [Architecture](#architecture)
+- [Development](#development)
+- [Documentation](#documentation)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
+
+## What's in the box
+
+| Surface | What it does | Where |
+|---|---|---|
+| **CLI** (`devforge`) | Ask, hint, explain, review diffs, run tests through a permission system, verify understanding, see your skills | [`apps/cli`](apps/cli) |
+| **VS Code extension** | Mentor sidebar, explain/review selection, explain the error under the cursor, hints, diff-preview-then-apply | [`apps/vscode-extension`](apps/vscode-extension) |
+| **Web platform** | Landing page, sign up / log in / log out, CLI device login, synced dashboard | [`apps/platform`](apps/platform) |
+| **Local dashboard** | Zero-dependency, token-protected view of `~/.devforge` on 127.0.0.1 | [`apps/web`](apps/web) |
+| **Core engine** | Shared by everything above: policy, output guard, context engine, secret redaction, providers, tool execution, storage, verification, competency | [`packages/core`](packages/core) |
+
+## Project status
+
+**Alpha (v0.1).** It's usable and has tests, but it's young. What is and isn't verified:
+
+- ✅ **128 automated tests pass:**
+  - core: 68
+  - CLI: 16
+  - VS Code extension: 16 (the bundled extension, run against a fake VS Code API)
+  - local dashboard: 16
+  - web platform end-to-end against PostgreSQL: 12, including the real CLI `login → sync → logout`
+- ✅ The Anthropic provider is tested against a local stub of its streaming format. The OpenAI-compatible provider is tested against a stub too.
+- ⚠️ **No evaluation against a live model has been done yet.** The quality of real mentor answers is unmeasured.
+- ⚠️ The VS Code extension installs into a real VS Code server, but it hasn't been used in a real VS Code window.
+- ⚠️ The web platform doesn't yet have email verification, password reset, MFA or SSO.
+
+Exact details are in [`IMPLEMENTATION_STATUS.md`](docs/development/IMPLEMENTATION_STATUS.md) and [`KNOWN_LIMITATIONS.md`](docs/development/KNOWN_LIMITATIONS.md). Issues and PRs that close these gaps are very welcome.
+
+## Quick start (2 minutes, no API key)
+
+Requirements: **Node ≥ 18.18** (20 or 22 LTS recommended) and **git**.
+
+```bash
+# from a clone of this repository
+npm install
+npm run build
+npm link -w devforge-ai            # puts `devforge` on your PATH
+```
+
+Try it on any git repository with the built-in **mock provider**. It runs offline and is deterministic, so it doesn't need a key and isn't a real model:
+
+```bash
+cd /path/to/your/repo
+devforge init --mode learning
+devforge --provider mock ask "How should I add rate limiting to login?"
+```
+
+This is real output from the mock provider. The mode, level, files and destination are printed before anything is sent, and the code blocks are withheld because learning mode starts at level 2:
+
+```text
+mode learning · level 2 (Conceptual hints)
+context: 2 files (~78 tokens) → mock/mock-mentor-1 · nowhere (mock provider, offline)
+
+Mock mentor response (level 2).
+
+I looked at: package.json, src/auth.service.ts.
+
+Consider the problem in terms of inputs, outputs and failure modes.
+
+> [DevForge] A code block was withheld at assistance level 2 (Conceptual hints). Ask for more help with `devforge hint` or `--assistance <level>`.
+
+Validate the change with your test suite.
+
+session ses_20261212_12a5139d · 923→85 tokens · 2 code block(s) withheld at level 2
+next: `devforge hint` for more help · `devforge verify` to check your understanding
+```
+
+Then check your understanding and look at your profile:
+
+```text
+$ devforge verify
+score 27% (model 53%, key-point check 0%, confidence 35%)
+The answer is brief; explain why, not just what.
+...
+Recorded 2 verification result(s) as competency evidence. See `devforge skills`.
+
+$ devforge skills
+Competency profile  (only verification/independent results move proficiency; AI-assisted work is activity)
+  System Architecture          insufficient evidence (early signal: developing) · confidence 18% · 1 result(s) · 0 assisted
+  Debugging & Troubleshooting  insufficient evidence (early signal: foundational) · confidence 34% · 1 result(s) · 0 assisted
+  TypeScript                   not assessed · confidence 0% · 0 result(s) · 3 assisted
+```
+
+## Using a real model
+
+API keys come **only from environment variables**. DevForge refuses to load config files that contain secrets.
+
+```bash
+export ANTHROPIC_API_KEY=...          # default provider: anthropic, model claude-opus-5-5
+devforge doctor                       # checks Node, git, config and whether a key is present
+```
+
+Other providers:
+
+```bash
+# Local models via Ollama (or any OpenAI-compatible server)
+devforge provider set openai-compatible --model llama3.1 --base-url http://localhost:11434/v1
+
+# OpenAI or a gateway
+devforge provider set openai-compatible --model <model> --api-key-env OPENAI_API_KEY
+```
+
+There is no silent fallback between providers. If the configured one fails, you get a clear error (exit code 4).
+
+## Everyday workflow
+
+```bash
+devforge mode learning                   # set the project's default mode
+devforge ask "Help me design the retry logic for the payment webhook"
+devforge hint                            # one level more help (0 = questions … 6 = complete solution)
+devforge ask "..." --assistance 6        # or ask for the full solution directly; it's never withheld indefinitely
+devforge explain src/auth.service.ts --lines 20-80
+devforge review --staged                 # or: --branch main
+devforge test                            # runs the detected test command through the permission system
+devforge verify                          # 1–3 questions about what you just did → competency evidence
+devforge skills -v                       # your profile, with how each estimate was derived
+devforge chat                            # interactive: /mode /hint /level /new /exit
+devforge context "rate limiting"         # preview exactly which files would be sent (sends nothing)
+devforge history                         # recent sessions
+```
+
+Every command supports `--json` (one JSON document on stdout) and returns predictable exit codes:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | OK |
+| 1 | Error |
+| 2 | Usage |
+| 3 | Config / not logged in |
+| 4 | Provider |
+| 5 | Permission denied |
+| 6 | Blocked by assistance policy |
+| 130 | Interrupted |
+
+`--non-interactive` (implied in CI) denies anything that would need approval. The full contract is in [`CLI_SPEC.md`](docs/architecture/CLI_SPEC.md).
+
+## Assistance modes and levels
+
+**Levels** (each mode has a default and a ceiling; `devforge hint` steps up one level):
+
+| Level | Name | What you get |
+|---|---|---|
+| 0 | Independent | No implementation help |
+| 1 | Guiding questions | Questions that point you in the right direction |
+| 2 | Conceptual hints | Concepts and trade-offs; code withheld |
+| 3 | Detailed guidance | Step-by-step guidance; code withheld |
+| 4 | Pseudocode | Pseudocode blocks allowed |
+| 5 | Partial implementation | Code blocks allowed, each truncated after 40 lines |
+| 6 | Complete implementation | Everything |
+
+**Modes:**
+
+| Mode | Default → max level | For |
+|---|---|---|
+| `learning` | 2 → 6 | Guidance before solutions; you write the code |
+| `guided` | 3 → 6 | Structured steps, plans and pseudocode |
+| `pair` | 5 → 6 | Collaborative implementation with explained decisions |
+| `independent` | 0 → 0 | No implementation help; feedback after you submit |
+| `production` | 6 → 6 | Direct, complete help with no teaching interruptions |
+| `assessment` | 0 → 0 | Solution-generating help disabled |
+| `architect` | 3 → 6 | Challenge assumptions, compare designs, discuss trade-offs |
+| `incident` | 6 → 6 | Restore service safely first; learn afterwards |
+| `interview` | 1 → 2 | Practice: questions and feedback, not answers |
+
+An organisation policy (`~/.devforge/org-policy.yaml`) can cap the maximum level or forbid modes. A repository's config can't override it.
+
+## VS Code extension
+
+```bash
+npm run build && npm run package -w devforge-vscode
+code --install-extension apps/vscode-extension/devforge-vscode-0.1.0.vsix
+```
+
+Click the **DevForge** icon in the activity bar to open the mentor sidebar. The extension adds:
+
+- **Editor actions** (select code, then right-click):
+  - *Explain Selected Code* (`Ctrl+Alt+E`)
+  - *Review This Code*
+  - *Explain This Error* (uses the diagnostics at the cursor)
+  - *Give Me a Hint* (`Ctrl+Alt+H`)
+- **Status bar:** shows the current mode, shared with the CLI.
+- **API keys:** stored in the OS keychain via VS Code SecretStorage.
+- **Applying code:** suggested code is never applied silently. You see a diff first, then confirm.
+
+More detail is in [`apps/vscode-extension/README.md`](apps/vscode-extension/README.md).
+
+## Web platform (accounts and sync)
+
+<img src="docs/images/dashboard.png" alt="DevForge web dashboard showing competency profile, recent sessions and connected CLIs" width="820">
+
+Run it with Docker. Postgres is included.
+
+```bash
+cp .env.example .env        # set POSTGRES_PASSWORD, e.g. $(openssl rand -hex 24)
+docker compose up -d --build
+# then open http://localhost:3000 → Sign up
+```
+
+Connect the CLI and upload your progress:
+
+```bash
+devforge login --url http://localhost:3000   # prints a code; approve it in the browser (RFC 8628 device flow)
+devforge sync                                 # sessions (metadata), competency evidence, project names
+devforge sync --include-transcripts           # also conversation text (opt-in)
+devforge logout                               # revokes this CLI's token on the server
+```
+
+<details>
+<summary>What approving the CLI looks like</summary>
+<br>
+<img src="docs/images/device.png" alt="Device approval page: confirm the code shown in your terminal" width="640">
+</details>
+
+What gets uploaded, and when:
+
+- **Only when you run `devforge sync`.** Nothing is uploaded automatically.
+- **Never your local file paths.** Projects are sent by name only.
+- **Conversation text only on request,** with `--include-transcripts`.
+- **Only you can see it.** Data is scoped to your account.
+
+Connected CLIs are listed on the dashboard, and you can revoke any of them there.
+
+To serve it publicly, put it behind HTTPS and set `DEVFORGE_PUBLIC_URL=https://…`; session cookies then become `Secure` automatically. Design notes are in [ADR-0011](docs/adr/0011-web-platform-accounts.md).
+
+## Local dashboard
+
+If you don't want an account or anything leaving your machine:
+
+```bash
+devforge dashboard        # http://127.0.0.1:<port>/#token=…  (new token every run)
+# or in Docker (compose still expects POSTGRES_PASSWORD in .env):
+docker compose up -d --build dashboard && docker compose logs dashboard
+```
+
+It listens on 127.0.0.1 only and needs a token on every request. It uses a strict content security policy and is read-only, except that you can delete sessions. See [ADR-0009](docs/adr/0009-local-dashboard.md).
+
+## Security and privacy
+
+DevForge treats your repository and the model's output as **untrusted**:
+
+| Risk | What DevForge does |
+|---|---|
+| Secrets reaching the model | `.env*`, keys, `*.pem`, Terraform state, `secrets/**` and anything in `.devforgeignore` are never read. File contents are scanned and secrets redacted before sending. `devforge context` shows exactly what would be sent. |
+| Prompt injection in repo files | Repository content is wrapped as untrusted data. The model can't run tools. Assistance levels are computed in code, so model output can't raise them. |
+| Dangerous commands | Commands run without a shell, and shell metacharacters are rejected. Each command gets a risk class (low, moderate or high). High-risk commands always need interactive approval. Infrastructure changes (`terraform apply`, `kubectl delete`, …) are blocked by default. |
+| Leaking secrets to child processes | `*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD` and `AWS_*` variables are removed from the environment of anything DevForge runs. |
+| Accountability | Every allow or deny decision is appended to `~/.devforge/audit.jsonl`. |
+| Credentials in config | Keys come only from env vars (or the OS keychain in VS Code). Config files with secret-looking values are rejected. A repository's config can't change the provider URL or which env var holds the key. |
+| Web accounts | scrypt password hashes. Session and CLI tokens are stored only as hashes. HttpOnly, SameSite cookies. Origin-checked forms. Uniform login errors and per-account throttling. Every query is scoped to the user. |
+
+The full analysis is in [`THREAT_MODEL.md`](docs/security/THREAT_MODEL.md). To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
+
+## Configuration
+
+`devforge init` writes `.devforge/config.yaml` (safe to commit), `.devforgeignore` and `DEVFORGE.md` (project instructions for the mentor).
+
+```yaml
+version: 1
+assistance:
+  default_mode: learning
+context:
+  max_files: 50
+  exclude: ["*.pem", "*.tfstate", ".env*", "secrets/**"]
+permissions:
+  shell_execution: approval_required
+  allowed_commands: ["npm test"]      # moderate-risk commands you pre-approve; high-risk ones always ask
+security:
+  allow_production_changes: false
+```
+
+Precedence, lowest to highest:
+
+1. Built-in defaults
+2. `~/.devforge/config.yaml`
+3. `.devforge/config.yaml` in the repository
+4. Environment variables (`DEVFORGE_PROVIDER`, `DEVFORGE_MODEL`, `DEVFORGE_MODE`)
+5. Command-line flags
+
+The organisation policy then applies its limits on top of all of these.
+
+| Env var | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Provider keys (or any name you set with `--api-key-env`) |
+| `DEVFORGE_HOME` | Local data directory (default `~/.devforge`) |
+| `DEVFORGE_PLATFORM_URL` | Default URL for `devforge login` |
+| `DEVFORGE_ORG_POLICY` | Path to an organisation policy file |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    CLI[devforge CLI]
+    VSC[VS Code extension]
+    DASH[Local dashboard]
+  end
+  subgraph Core["@devforge/core"]
+    ENG[DevForgeEngine]
+    POL[Assistance policy<br/>+ streaming output guard]
+    CTX[Context engine<br/>ignore · rank · budget · redact]
+    TOOLS[Tool executor<br/>no shell · risk · approval · audit]
+    VER[Verification &<br/>competency]
+    PROV[Providers<br/>Anthropic · OpenAI-compatible · mock]
+  end
+  STORE[(~/.devforge<br/>sessions · evidence · audit)]
+  LLM[(Model API)]
+  PLAT[Web platform<br/>Next.js]
+  PG[(PostgreSQL)]
+
+  CLI --> ENG
+  VSC --> ENG
+  DASH --> STORE
+  ENG --> POL & CTX & TOOLS & VER & PROV
+  PROV --> LLM
+  ENG --> STORE
+  CLI -- "login / sync (opt-in)" --> PLAT
+  PLAT --> PG
+```
+
+Every surface uses the same engine, so policy, context and security rules behave the same everywhere. More detail is in [`SYSTEM_DESIGN.md`](docs/architecture/SYSTEM_DESIGN.md) and [`DATA_MODEL.md`](docs/architecture/DATA_MODEL.md).
+
+```
+apps/cli/               devforge CLI (commander)
+apps/vscode-extension/  VS Code extension (esbuild bundle of the core)
+apps/platform/          web platform (Next.js 16, React 19, Tailwind 4, PostgreSQL)
+apps/web/               local dashboard (node:http, no framework)
+packages/core/          shared engine
+docs/                   PRD, design, CLI spec, threat model, ADRs, roadmap, testing strategy
+```
+
+## Development
+
+```bash
+npm install
+npm run build          # core, local dashboard, CLI, VS Code extension
+npm test               # build + all node:test suites
+npm run typecheck
+```
+
+The web platform needs **Node ≥ 20.9**:
+
+```bash
+npm run platform:dev                       # needs DATABASE_URL pointing at a Postgres
+# end-to-end tests against a running stack:
+docker compose up -d db platform
+DEVFORGE_PLATFORM_URL=http://localhost:3000 node --test apps/platform/test/
+```
+
+Debug the VS Code extension with the **Run DevForge extension** launch configuration in `.vscode/launch.json`.
+
+CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm audit`, the type check and the tests on Linux and macOS with Node 20 and 22. A separate job runs the platform end-to-end tests against a Postgres service container. Dependencies are pinned to exact versions.
+
+## Documentation
+
+| Topic | Document |
+|---|---|
+| Product | [PRD](docs/product/PRD.md) · [MVP scope](docs/product/MVP.md) |
+| Architecture | [System design](docs/architecture/SYSTEM_DESIGN.md) · [Data model](docs/architecture/DATA_MODEL.md) · [CLI spec](docs/architecture/CLI_SPEC.md) |
+| Decisions | [ADRs 0001–0011](docs/adr) |
+| Security | [Threat model](docs/security/THREAT_MODEL.md) · [Security policy](SECURITY.md) |
+| Engineering | [Testing strategy](docs/development/TESTING_STRATEGY.md) · [Implementation status](docs/development/IMPLEMENTATION_STATUS.md) · [Known limitations](docs/development/KNOWN_LIMITATIONS.md) · [Backlog](docs/development/BACKLOG.md) · [Roadmap](docs/development/ROADMAP.md) |
+
+## Roadmap
+
+Next up (see [ROADMAP.md](docs/development/ROADMAP.md)):
+
+- An evaluation suite run against real models: policy compliance, hint quality, grading consistency
+- Assessments and challenges with executable checks, plus scheduled knowledge-retention reviews
+- Web platform: email verification, password reset, MFA/SSO, data export and deletion, organisations with opt-in sharing
+- An MCP server, a GitHub PR-review app, a CI mode, and JetBrains/Neovim clients
+- Published packages (`npm i -g devforge-ai`) with signed releases
+
+## Contributing
+
+Contributions are welcome: bug reports, docs, tests, new providers, editor integrations. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md). Good first areas are anything in [`KNOWN_LIMITATIONS.md`](docs/development/KNOWN_LIMITATIONS.md) and [`BACKLOG.md`](docs/development/BACKLOG.md).
+
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](LICENSE)

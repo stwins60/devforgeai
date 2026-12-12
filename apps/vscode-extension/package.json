@@ -1,0 +1,169 @@
+{
+  "name": "devforge-vscode",
+  "displayName": "DevForge AI",
+  "description": "Build faster. Learn continuously. Stay an engineer. AI mentor with progressive, policy-enforced assistance.",
+  "license": "MIT",
+  "version": "0.1.0",
+  "publisher": "devforge",
+  "private": true,
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "AI",
+    "Education",
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "devforge",
+          "title": "DevForge",
+          "icon": "media/devforge.svg"
+        }
+      ]
+    },
+    "views": {
+      "devforge": [
+        {
+          "type": "webview",
+          "id": "devforge.mentor",
+          "name": "Mentor"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "devforge.focus",
+        "title": "Open Mentor",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.explainSelection",
+        "title": "Explain Selected Code",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.hint",
+        "title": "Give Me a Hint (more help)",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.explainError",
+        "title": "Explain This Error",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.reviewChanges",
+        "title": "Review Uncommitted Changes",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.reviewStaged",
+        "title": "Review Staged Changes",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.reviewSelection",
+        "title": "Review This Code",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.verify",
+        "title": "Test My Understanding",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.setMode",
+        "title": "Switch Assistance Mode",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.runTests",
+        "title": "Run Validation Command",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.previewContext",
+        "title": "Preview Context for a Question",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.setApiKey",
+        "title": "Set API Key (stored in OS keychain)",
+        "category": "DevForge"
+      },
+      {
+        "command": "devforge.newChat",
+        "title": "New Conversation",
+        "category": "DevForge",
+        "icon": "$(add)"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "devforge.explainSelection",
+          "when": "editorHasSelection",
+          "group": "devforge@1"
+        },
+        {
+          "command": "devforge.reviewSelection",
+          "when": "editorHasSelection",
+          "group": "devforge@2"
+        },
+        {
+          "command": "devforge.explainError",
+          "group": "devforge@3"
+        },
+        {
+          "command": "devforge.hint",
+          "group": "devforge@4"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "devforge.newChat",
+          "when": "view == devforge.mentor",
+          "group": "navigation"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "devforge.explainSelection",
+        "key": "ctrl+alt+e",
+        "mac": "cmd+alt+e",
+        "when": "editorHasSelection"
+      },
+      {
+        "command": "devforge.hint",
+        "key": "ctrl+alt+h",
+        "mac": "cmd+alt+h"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit && node scripts/bundle.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/",
+    "package": "node scripts/package-vsix.mjs"
+  },
+  "devDependencies": {
+    "@types/vscode": "1.100.0",
+    "esbuild": "0.28.2",
+    "@devforge/core": "0.1.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://example.invalid/devforge"
+  }
+}

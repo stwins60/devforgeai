@@ -1,0 +1,8 @@
+# Files DevForge must never place in model context (gitignore syntax).
+# Built-in protections (.env*, keys, *.tfstate, secrets/**, credentials…) always apply in addition.
+*.pem
+*.key
+*.tfstate
+*.tfstate.*
+.env*
+secrets/**

@@ -1,0 +1,31 @@
+{
+  "name": "devforge",
+  "private": true,
+  "version": "0.1.0",
+  "description": "DevForge AI \u2014 Build faster. Learn continuously. Stay an engineer.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "apps/web",
+    "apps/cli",
+    "apps/vscode-extension",
+    "apps/platform"
+  ],
+  "engines": {
+    "node": ">=18.18"
+  },
+  "scripts": {
+    "build": "npm run build -w @devforge/core && npm run build -w @devforge/web && npm run build -w devforge-ai && npm run build -w devforge-vscode",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run build && npm test --workspaces --if-present",
+    "clean": "rm -rf packages/*/dist apps/*/dist",
+    "devforge": "node apps/cli/dist/index.js",
+    "platform:build": "npm run build -w @devforge/core && npm run build -w @devforge/platform",
+    "platform:dev": "npm run dev -w @devforge/platform"
+  },
+  "devDependencies": {
+    "@types/node": "18.19.130",
+    "typescript": "5.9.3"
+  }
+}

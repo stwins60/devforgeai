@@ -1,0 +1,37 @@
+# DevForge project configuration — safe to commit. Never put API keys here.
+# Precedence: defaults < ~/.devforge/config.yaml < this file < env < flags; org policy caps everything.
+version: 1
+project:
+  name: devforgeai
+  languages:
+    - typescript
+assistance:
+  default_mode: guided
+  allow_user_override: true
+learning:
+  enabled: true
+  verification: adaptive
+  knowledge_retention: true
+context:
+  respect_gitignore: true
+  max_files: 50
+  exclude:
+    - "*.pem"
+    - "*.key"
+    - "*.tfstate"
+    - "*.tfstate.*"
+    - .env*
+    - secrets/**
+permissions:
+  file_read: workspace
+  file_write: approval_required
+  shell_execution: approval_required
+  network_access: restricted
+  allowed_commands:
+    - npm test
+security:
+  secret_detection: true
+  redact_sensitive_data: true
+  allow_production_changes: false
+telemetry:
+  enabled: false

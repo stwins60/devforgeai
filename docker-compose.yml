@@ -1,0 +1,76 @@
+# DevForge in Docker.
+#
+#   cp .env.example .env            # then set POSTGRES_PASSWORD (required)
+#   docker compose up -d --build
+#
+#   Web platform (landing, sign up, log in):  http://localhost:3000
+#   Local dashboard for ~/.devforge:          docker compose logs dashboard   → http://localhost:4777/#token=…
+#
+# Ports are published on the host's 127.0.0.1 only. To serve the platform publicly, put it behind an
+# HTTPS reverse proxy and set DEVFORGE_PUBLIC_URL to the https URL (cookies become Secure automatically).
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: devforge
+      POSTGRES_USER: devforge
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devforge -d devforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  platform:
+    build:
+      context: .
+      dockerfile: apps/platform/Dockerfile
+    image: devforge-platform:0.1.0
+    environment:
+      DATABASE_URL: "postgres://devforge:${POSTGRES_PASSWORD}@db:5432/devforge"
+      DEVFORGE_PUBLIC_URL: "${DEVFORGE_PUBLIC_URL:-http://localhost:3000}"
+    ports:
+      - "127.0.0.1:${DEVFORGE_PLATFORM_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/apps/platform/.next/cache:uid=1000,gid=1000
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  # Local, single-user dashboard over your ~/.devforge (no accounts; per-start token). See ADR-0009.
+  # DevForge stores files 0600, so it runs as your user: set DEVFORGE_UID/DEVFORGE_GID if not 1000.
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: devforge-dashboard:0.1.0
+    user: "${DEVFORGE_UID:-1000}:${DEVFORGE_GID:-1000}"
+    environment:
+      DEVFORGE_HOME: /data
+      DEVFORGE_DASHBOARD_LISTEN_PORT: "4777"
+      DEVFORGE_DASHBOARD_PORT: "${DEVFORGE_DASHBOARD_PORT:-4777}"
+    ports:
+      - "127.0.0.1:${DEVFORGE_DASHBOARD_PORT:-4777}:4777"
+    volumes:
+      - "${DEVFORGE_HOME:-~/.devforge}:/data"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  pgdata:

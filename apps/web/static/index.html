@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>DevForge Dashboard</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h9l7 8-7 8H4l7-8z"/></svg>
+      <span class="brand-name">DevForge</span>
+      <span class="brand-tag">local dashboard</span>
+    </div>
+    <nav aria-label="Primary">
+      <ul class="nav">
+        <li><a href="#/overview" data-route="overview">Overview</a></li>
+        <li><a href="#/skills" data-route="skills">Competency</a></li>
+        <li><a href="#/sessions" data-route="sessions">Sessions</a></li>
+        <li><a href="#/insights" data-route="insights">AI usage</a></li>
+        <li><a href="#/activity" data-route="activity">Activity</a></li>
+      </ul>
+    </nav>
+    <button type="button" id="theme" class="ghost" aria-label="Theme: system. Activate to change.">◐ System</button>
+  </header>
+  <main id="main" tabindex="-1" aria-live="polite" aria-busy="true">
+    <p class="muted">Loading…</p>
+  </main>
+  <footer class="foot">
+    <span>Data stays on this machine · served from 127.0.0.1 · read-only except session deletion</span>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,176 @@
+import { hostname } from 'node:os';
+import { Command } from 'commander';
+import { DevForgeError, LocalStore, type Evidence, type Session } from '@devforge/core';
+import { deleteCredentials, readCredentials, validatePlatformUrl, writeCredentials, type Credentials } from '../credentials.js';
+import { openBrowser } from './dashboard.js';
+import { c, info, isInteractive, printJson, type GlobalOptions } from '../ui.js';
+
+type Opts = () => GlobalOptions;
+
+const DEFAULT_URL = 'http://localhost:3000';
+const SESSION_BATCH = 100;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+interface ApiErrorBody {
+  error?: string;
+  message?: string;
+}
+
+async function call<T>(url: string, path: string, init: { method?: string; token?: string; body?: unknown } = {}): Promise<{ status: number; data: T & ApiErrorBody }> {
+  let res: Response;
+  try {
+    res = await fetch(new URL(path, url), {
+      method: init.method ?? 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (e) {
+    throw new DevForgeError('platform_error', `Could not reach ${url}: ${(e as Error).message}`, 'Check the URL and that the platform is running.');
+  }
+  let data: T & ApiErrorBody;
+  try {
+    data = (await res.json()) as T & ApiErrorBody;
+  } catch {
+    throw new DevForgeError('platform_error', `Unexpected response from ${url}${path} (HTTP ${res.status}).`);
+  }
+  return { status: res.status, data };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+interface DeviceStart {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  verificationUriComplete: string;
+  expiresIn: number;
+  interval: number;
+}
+
+export function registerAccountCommands(program: Command, opts: Opts): void {
+  program
+    .command('login')
+    .description('Connect this CLI to your DevForge web account (opens a browser to approve)')
+    .option('--url <url>', `platform URL (default: $DEVFORGE_PLATFORM_URL or ${DEFAULT_URL})`)
+    .option('--force', 'log in again even if already logged in')
+    .action(async (cmd: { url?: string; force?: boolean }) => {
+      const o = opts();
+      const existing = readCredentials();
+      if (existing && !cmd.force) {
+        if (o.json) printJson({ loggedIn: true, email: existing.email, url: existing.url, alreadyLoggedIn: true });
+        else info(`Already logged in as ${c.bold(existing.email)} on ${existing.url}. Use ${c.cyan('devforge logout')} or ${c.cyan('--force')}.`);
+        return;
+      }
+      const url = validatePlatformUrl(cmd.url ?? process.env.DEVFORGE_PLATFORM_URL ?? existing?.url ?? DEFAULT_URL);
+      const start = await call<DeviceStart>(url, '/api/v1/auth/device', { body: { clientName: `DevForge CLI on ${hostname()}`.slice(0, 80) } });
+      if (start.status !== 200 || !start.data.deviceCode) {
+        throw new DevForgeError('platform_error', start.data.message ?? `Login could not start (HTTP ${start.status}).`);
+      }
+      const d = start.data;
+      info(`To connect this CLI, open:\n\n  ${c.cyan(d.verificationUri)}\n\nand confirm this code: ${c.bold(d.userCode)}\n`);
+      if (isInteractive(o)) openBrowser(d.verificationUriComplete);
+      info(c.dim('Waiting for approval in the browser… (Ctrl+C to cancel)'));
+
+      let interval = Math.max(1, d.interval) * 1000;
+      const deadline = Date.now() + d.expiresIn * 1000;
+      while (Date.now() < deadline) {
+        await sleep(interval);
+        const r = await call<{ accessToken: string; user: { email: string; name: string } }>(url, '/api/v1/auth/token', { body: { deviceCode: d.deviceCode } });
+        if (r.status === 200 && r.data.accessToken) {
+          if (existing && existing.url === url) {
+            // Replace the previous token for this platform.
+            await call(url, '/api/v1/auth/revoke', { token: existing.token }).catch(() => undefined);
+          }
+          const creds: Credentials = { url, token: r.data.accessToken, email: r.data.user.email, createdAt: new Date().toISOString() };
+          writeCredentials(creds);
+          if (o.json) printJson({ loggedIn: true, email: creds.email, url });
+          else info(c.green(`✓ Logged in as ${creds.email}.`) + ` Run ${c.cyan('devforge sync')} to upload your progress.`);
+          return;
+        }
+        const err = r.data.error;
+        if (err === 'authorization_pending') continue;
+        if (err === 'slow_down') {
+          interval += 2000;
+          continue;
+        }
+        if (err === 'access_denied') throw new DevForgeError('permission_denied', 'Login was denied in the browser.');
+        if (err === 'expired_token') break;
+        throw new DevForgeError('platform_error', r.data.message ?? `Login failed (HTTP ${r.status}).`);
+      }
+      throw new DevForgeError('not_authenticated', 'The login code expired before it was approved.', 'Run `devforge login` again.');
+    });
+
+  program
+    .command('logout')
+    .description('Disconnect this CLI from your DevForge web account (revokes its token)')
+    .action(async () => {
+      const o = opts();
+      const creds = readCredentials();
+      if (!creds) {
+        if (o.json) printJson({ loggedOut: true, wasLoggedIn: false });
+        else info('Not logged in.');
+        return;
+      }
+      let revoked = false;
+      try {
+        const r = await call<{ revoked: boolean }>(creds.url, '/api/v1/auth/revoke', { token: creds.token });
+        revoked = r.status === 200 || r.status === 401; // 401: already revoked from the dashboard
+      } catch {
+        revoked = false;
+      }
+      deleteCredentials();
+      if (o.json) printJson({ loggedOut: true, wasLoggedIn: true, revokedOnServer: revoked });
+      else {
+        info(c.green(`✓ Logged out ${creds.email}.`));
+        if (!revoked) info(c.yellow(`Could not reach ${creds.url} to revoke the token; revoke it under "Connected CLIs" on the dashboard.`));
+      }
+    });
+
+  program
+    .command('sync')
+    .description('Upload your local sessions and competency evidence to your web account')
+    .option('--include-transcripts', 'also upload conversation text (default: metadata only)')
+    .action(async (cmd: { includeTranscripts?: boolean }) => {
+      const o = opts();
+      const creds = readCredentials();
+      if (!creds) throw new DevForgeError('not_authenticated', 'Not logged in.', 'Run `devforge login` first.');
+
+      const store = new LocalStore();
+      // Local filesystem paths (project roots) are never uploaded.
+      const projects = store.listProjects().map((p) => ({ id: p.id, name: p.name }));
+      const sessions: Session[] = projects.flatMap((p) => store.listSessions(p.id));
+      const evidence: Evidence[] = store.allEvidence();
+      const outgoing = sessions.map((s) => (cmd.includeTranscripts ? s : { ...s, messages: [] }));
+
+      const summary = { url: creds.url, projects: projects.length, sessions: sessions.length, evidence: evidence.length, transcripts: Boolean(cmd.includeTranscripts) };
+      if (o.dryRun) {
+        if (o.json) printJson({ dryRun: true, ...summary });
+        else info(`Would upload ${plural(summary.projects, 'project')}, ${plural(summary.sessions, 'session')} (${summary.transcripts ? 'with' : 'without'} transcripts) and ${plural(summary.evidence, 'evidence record')} to ${creds.url}.`);
+        return;
+      }
+
+      const batches = Math.max(1, Math.ceil(outgoing.length / SESSION_BATCH));
+      for (let i = 0; i < batches; i++) {
+        const body = {
+          projects: i === 0 ? projects : [],
+          sessions: outgoing.slice(i * SESSION_BATCH, (i + 1) * SESSION_BATCH),
+          evidence: i === 0 ? evidence : [],
+        };
+        const r = await call(creds.url, '/api/v1/sync', { token: creds.token, body });
+        if (r.status === 401) throw new DevForgeError('not_authenticated', 'Your login was revoked or has expired.', 'Run `devforge login --force`.');
+        if (r.status !== 200) throw new DevForgeError('platform_error', r.data.message ?? `Sync failed (HTTP ${r.status}).`);
+      }
+      if (o.json) printJson({ synced: true, ...summary });
+      else
+        info(
+          c.green('✓ Synced') +
+            ` ${plural(summary.projects, 'project')}, ${plural(summary.sessions, 'session')}${summary.transcripts ? ' (with transcripts)' : ' (metadata only)'}, ${plural(summary.evidence, 'evidence record')} to ${creds.url}/dashboard`,
+        );
+    });
+}

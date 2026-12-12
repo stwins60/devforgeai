@@ -1,0 +1,24 @@
+{
+  "name": "@devforge/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DevForge local dashboard (localhost-only, token-protected, read-mostly view of ~/.devforge)",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-static.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test dist/test/"
+  },
+  "dependencies": {
+    "@devforge/core": "0.1.0"
+  }
+}

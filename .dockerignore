@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/*.vsix
+.git
+.github
+.vscode
+.claude
+.devforge
+.env
+.env.*
+docs
+coverage
+**/.next

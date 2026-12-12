@@ -1,0 +1,58 @@
+import { existsSync, realpathSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+import { DevForgeError } from '../errors.js';
+import { findRepoRoot } from '../git/git.js';
+import { PROJECT_DIR } from '../config/paths.js';
+
+export interface Workspace {
+  root: string;
+  isGitRepo: boolean;
+  /** Stable local identifier for per-project storage. Not derived from file contents. */
+  projectId: string;
+}
+
+export function projectIdFor(root: string): string {
+  return createHash('sha256').update(root).digest('hex').slice(0, 16);
+}
+
+/** Locate the workspace root: git top-level, else nearest dir containing .devforge/, else cwd. */
+export function resolveWorkspace(cwd: string): Workspace {
+  const abs = realpathSync(resolve(cwd));
+  const gitRoot = findRepoRoot(abs);
+  let root = gitRoot;
+  if (!root) {
+    let dir = abs;
+    for (;;) {
+      if (existsSync(resolve(dir, PROJECT_DIR))) {
+        root = dir;
+        break;
+      }
+      const parent = resolve(dir, '..');
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  root = realpathSync(root ?? abs);
+  return { root, isGitRepo: Boolean(gitRoot), projectId: projectIdFor(root) };
+}
+
+/**
+ * Resolve a user/model-supplied path and guarantee it stays inside the workspace,
+ * following symlinks (prevents `../` and symlink escapes).
+ */
+export function safeResolve(root: string, userPath: string): { abs: string; rel: string } {
+  if (userPath.includes('\0')) throw new DevForgeError('path_outside_workspace', 'Path contains a NUL byte.');
+  const candidate = isAbsolute(userPath) ? userPath : resolve(root, userPath);
+  let real: string;
+  try {
+    real = realpathSync(candidate);
+  } catch {
+    throw new DevForgeError('not_found', `File not found: ${userPath}`);
+  }
+  const rel = relative(root, real);
+  if (rel === '' || rel.startsWith('..' + sep) || rel === '..' || isAbsolute(rel)) {
+    throw new DevForgeError('path_outside_workspace', `Path is outside the workspace: ${userPath}`);
+  }
+  return { abs: real, rel: rel.split(sep).join('/') };
+}
