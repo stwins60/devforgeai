@@ -129,3 +129,21 @@ export function isAzureEndpoint(url: string): boolean {
 
 /** Model ids / Azure deployment names: conservative charset, no whitespace or URL syntax. */
 export const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/;
+
+/**
+ * Model families that only one hosted provider serves, by id prefix. Used to catch an obvious mix-up such as
+ * OpenAI + `claude-opus-5-5`, which would otherwise fail later with a confusing "model not found".
+ * Azure is never flagged: deployment names are user-chosen and Foundry hosts several families.
+ */
+const MODEL_FAMILIES: { pattern: RegExp; owner: WebSettingsProvider; label: string }[] = [
+  { pattern: /^claude-/i, owner: 'anthropic', label: 'Anthropic' },
+  { pattern: /^(models\/)?gemini-/i, owner: 'gemini', label: 'Google Gemini' },
+  { pattern: /^(gpt-|chatgpt-|o[134](-|$))/i, owner: 'openai', label: 'OpenAI' },
+];
+
+/** The provider a model id clearly belongs to, when that isn't the chosen provider; otherwise null. */
+export function modelProviderMismatch(provider: string, model: string): { owner: WebSettingsProvider; label: string } | null {
+  if (provider === 'azure') return null;
+  const family = MODEL_FAMILIES.find((f) => f.pattern.test(model.trim()));
+  return family && family.owner !== provider ? { owner: family.owner, label: family.label } : null;
+}

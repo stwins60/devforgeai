@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Web Settings no longer accepts a model from a different provider's family, for example OpenAI with `claude-opus-5-5`. That pairing used to fail later in the CLI with "model not found". The check covers `claude-*` (Anthropic), `gpt-*`, `chatgpt-*` and the o-series (OpenAI), and `gemini-*` (Google). Azure deployment names are free-form, so Azure is never flagged. Settings saved before this check now show a warning on the Settings page.
+
 ## [0.1.2] — 2026-12-12
 
 ### Changed

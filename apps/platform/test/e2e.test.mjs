@@ -349,6 +349,13 @@ test('settings: login required, validation, CSRF, and only Azure hostnames for t
   for (const bad of ['', 'http://my.openai.azure.com/openai/v1', 'https://evil.example/openai/v1', 'https://openai.azure.com.evil.example/v1', 'https://user:pw@r.openai.azure.com/v1']) {
     assert.match((await post({ provider: 'azure', model: 'dep', baseUrl: bad })).location, /error=azure_endpoint/, bad);
   }
+  // A model from another provider's family is caught at save time, not later as "model not found".
+  for (const [provider, model] of [['openai', 'claude-opus-5-5'], ['anthropic', 'gpt-5'], ['groq', 'gemini-2.5-pro'], ['gemini', 'claude-sonnet-5-5']]) {
+    assert.match((await post({ provider, model })).location, /error=model_provider/, `${provider} + ${model}`);
+  }
+  const mismatchPage = await req('/settings?error=model_provider', { cookie: s.cookie });
+  assert.match(mismatchPage.text, /belongs to a different provider/);
+  assert.match((await post({ provider: 'azure', model: 'claude-opus-5-5', baseUrl: 'https://r.services.ai.azure.com/openai/v1' })).location, /saved=1/, 'Azure deployment names are free-form');
   assert.match((await post({ provider: 'groq', model: 'llama-3.3-70b-versatile' })).location, /saved=1/);
   const visible = (html) => html.replace(/<!-- -->/g, ''); // React text-boundary markers
   assert.match(visible((await req('/settings', { cookie: s.cookie })).text), /groq \/ llama-3\.3-70b-versatile/);

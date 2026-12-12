@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MODEL_ID_PATTERN, WEB_SETTINGS_PROVIDERS, isAzureEndpoint } from '@devforge/core/presets';
+import { MODEL_ID_PATTERN, WEB_SETTINGS_PROVIDERS, isAzureEndpoint, modelProviderMismatch } from '@devforge/core/presets';
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 export const passwordSchema = z.string().min(10, 'too_short').max(128, 'too_long');
@@ -60,4 +60,5 @@ export const providerSettingsSchema = z
     baseUrl: z.string().trim().max(300).optional(),
   })
   .transform((v) => ({ ...v, baseUrl: v.provider === 'azure' ? v.baseUrl?.replace(/\/+$/, '') || undefined : undefined }))
-  .refine((v) => v.provider !== 'azure' || (v.baseUrl !== undefined && isAzureEndpoint(v.baseUrl)), { message: 'azure_endpoint', path: ['baseUrl'] });
+  .refine((v) => v.provider !== 'azure' || (v.baseUrl !== undefined && isAzureEndpoint(v.baseUrl)), { message: 'azure_endpoint', path: ['baseUrl'] })
+  .refine((v) => !modelProviderMismatch(v.provider, v.model), { message: 'model_provider', path: ['modelProvider'] });

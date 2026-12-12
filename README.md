@@ -65,8 +65,8 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 
 **Alpha (v0.1).** It's usable and has tests, but it's young. What is and isn't verified:
 
-- ✅ **136 automated tests pass:**
-  - core: 72
+- ✅ **137 automated tests pass:**
+  - core: 73
   - CLI: 18
   - VS Code extension: 16 (the bundled extension, run against a fake VS Code API)
   - local dashboard: 16

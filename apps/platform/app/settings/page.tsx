@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { PROVIDER_PRESETS, WEB_SETTINGS_PROVIDERS } from '@devforge/core/presets';
+import { PROVIDER_PRESETS, WEB_SETTINGS_PROVIDERS, modelProviderMismatch } from '@devforge/core/presets';
 import { ErrorBanner } from '@/components/AuthForm';
 import { currentUser } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
@@ -10,6 +10,8 @@ export const metadata: Metadata = { title: 'Settings' };
 const ERRORS: Record<string, string> = {
   provider: 'Choose one of the listed providers.',
   model: 'Enter a model id (letters, digits and . _ : / @ - only).',
+  model_provider:
+    'That model belongs to a different provider (claude-* models are Anthropic, gpt-* and o-series are OpenAI, gemini-* are Google). Pick the matching provider, or a model your provider offers.',
   azure_endpoint:
     'Azure needs your resource endpoint on an Azure hostname over https, e.g. https://my-resource.openai.azure.com/openai/v1.',
 };
@@ -22,6 +24,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   if (!user) redirect('/login?next=/settings');
   const saved = await getSettings(user.id);
   const selected = saved?.provider ?? 'anthropic';
+  // Settings saved before the mismatch check existed may still pair a provider with another provider's model.
+  const mismatch = saved && !sp.error ? modelProviderMismatch(saved.provider, saved.model) : null;
+  const savedLabel = saved ? (PROVIDER_PRESETS[saved.provider as keyof typeof PROVIDER_PRESETS]?.label ?? saved.provider) : '';
 
   return (
     <div className="mx-auto max-w-3xl space-y-8 px-6 py-10">
@@ -33,6 +38,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {sp.saved && (
         <p role="status" className="rounded-md border border-forge-600/40 bg-forge-500/10 px-3 py-2 text-sm text-zinc-200">
           Saved. Run <code className="font-mono">devforge sync</code> on your machine to apply it.
+        </p>
+      )}
+      {mismatch && saved && (
+        <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+          Your saved model <code className="font-mono">{saved.model}</code> is from {mismatch.label}, but the provider is{' '}
+          {savedLabel}. Requests will fail. Choose {mismatch.label} below (or a model{' '}
+          {savedLabel} offers), save, and run <code className="font-mono">devforge sync</code>.
         </p>
       )}
       <ErrorBanner message={sp.error ? ERRORS[sp.error] ?? 'Could not save those settings.' : undefined} />

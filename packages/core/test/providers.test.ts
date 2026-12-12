@@ -123,3 +123,14 @@ test('isAzureEndpoint: only https Azure hostnames, no credentials, no lookalikes
   assert.ok(MODEL_ID_PATTERN.test('gemini-2.5-pro') && MODEL_ID_PATTERN.test('meta-llama/llama-4-scout'));
   assert.ok(!MODEL_ID_PATTERN.test('has space'));
 });
+
+test("modelProviderMismatch: flags another provider's model family, never Azure deployments", async () => {
+  const { modelProviderMismatch } = await import('../src/providers/presets.js');
+  assert.deepEqual(modelProviderMismatch('openai', 'claude-opus-5-5'), { owner: 'anthropic', label: 'Anthropic' });
+  assert.equal(modelProviderMismatch('anthropic', 'gpt-5')?.owner, 'openai');
+  assert.equal(modelProviderMismatch('anthropic', 'o3-mini')?.owner, 'openai');
+  assert.equal(modelProviderMismatch('groq', 'models/gemini-2.5-pro')?.owner, 'gemini');
+  for (const [p, m] of <[string, string][]>[['anthropic', 'claude-opus-5-5'], ['openai', 'gpt-5'], ['openai', 'o4-mini'], ['gemini', 'gemini-2.5-pro'], ['groq', 'llama-3.3-70b-versatile'], ['groq', 'openai/gpt-oss-120b'], ['azure', 'claude-opus-5-5'], ['azure', 'my-deployment'], ['openai', 'omni-moderation-latest']]) {
+    assert.equal(modelProviderMismatch(p, m), null, `${p} + ${m}`);
+  }
+});

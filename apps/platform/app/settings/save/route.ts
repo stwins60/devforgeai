@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   });
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? 'provider');
-    return redirectTo(`/settings?error=${field === 'baseUrl' ? 'azure_endpoint' : field === 'model' ? 'model' : 'provider'}`);
+    return redirectTo(`/settings?error=${field === 'baseUrl' ? 'azure_endpoint' : field === 'modelProvider' ? 'model_provider' : field === 'model' ? 'model' : 'provider'}`);
   }
   const { provider, model, baseUrl } = parsed.data;
   await db().query(
