@@ -50,7 +50,16 @@ export function safeResolve(root: string, userPath: string): { abs: string; rel:
   } catch {
     throw new DevForgeError('not_found', `File not found: ${userPath}`);
   }
-  const rel = relative(root, real);
+  // Canonicalise the root too: on macOS tmpdir lives under /var → /private/var, and a
+  // caller-supplied root may contain symlinks. Comparing a realpath to a non-real root
+  // would wrongly reject in-workspace files.
+  let realRoot: string;
+  try {
+    realRoot = realpathSync(root);
+  } catch {
+    throw new DevForgeError('not_found', `Workspace root not found: ${root}`);
+  }
+  const rel = relative(realRoot, real);
   if (rel === '' || rel.startsWith('..' + sep) || rel === '..' || isAbsolute(rel)) {
     throw new DevForgeError('path_outside_workspace', `Path is outside the workspace: ${userPath}`);
   }
