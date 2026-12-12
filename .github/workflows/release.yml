@@ -1,8 +1,10 @@
 name: release
 
 # Push a tag like v0.1.1 (matching apps/cli/package.json "version") to publish `devforge-ai` to npm
-# and attach the package to a GitHub Release. Needs the repository secret NPM_TOKEN
-# (npmjs.com → Access Tokens → Granular, publish rights for devforge-ai only).
+# and attach the package to a GitHub Release. npm publishing runs only if the repository secret NPM_TOKEN
+# is set (npmjs.com → Access Tokens → Granular, publish rights for devforge-ai only). Without it you still
+# get the GitHub Release, installable with:
+#   npm install -g https://github.com/stwins60/devforgeai/releases/download/<tag>/devforge-ai-<version>.tgz
 on:
   push:
     tags: ['v*']
@@ -14,6 +16,10 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      # Only a true/false flag job-wide; the token itself is given to the publish step alone, so
+      # dependency install scripts (npm ci) never see it.
+      HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,14 +43,15 @@ jobs:
           npm install -g --prefix "$RUNNER_TEMP/p" "${{ steps.pack.outputs.tgz }}"
           "$RUNNER_TEMP/p/bin/devforge" --version
           "$RUNNER_TEMP/p/bin/devforge" provider list
-      - name: Publish to npm
-        run: npm publish "${{ steps.pack.outputs.tgz }}" --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: GitHub Release
         run: |
           gh release create "$GITHUB_REF_NAME" "${{ steps.pack.outputs.tgz }}" \
             --title "DevForge AI $GITHUB_REF_NAME" \
-            --notes "See CHANGELOG.md. Install with: npm install -g devforge-ai"
+            --notes "See CHANGELOG.md. Install with: npm install -g https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "${{ steps.pack.outputs.tgz }}")"
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Publish to npm (only if the NPM_TOKEN secret is set)
+        if: env.HAS_NPM_TOKEN == 'true'
+        run: npm publish "${{ steps.pack.outputs.tgz }}" --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

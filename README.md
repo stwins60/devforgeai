@@ -84,6 +84,8 @@ Requirements: **Node ≥ 18.18** (20 or 22 LTS recommended) and **git**.
 
 ```bash
 npm install -g devforge-ai          # once v0.1.0 is on npm (maintainers: CONTRIBUTING.md → Releasing)
+# or, from the GitHub Release (no npm account involved):
+npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.1.0/devforge-ai-0.1.0.tgz
 ```
 
 Or from source:

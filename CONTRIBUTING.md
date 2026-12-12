@@ -53,7 +53,11 @@ npm run pack:cli                                     # build + pack
 npm install -g ./release/devforge-ai-0.1.0.tgz       # try it like a user would
 ```
 
-- **First publish** (creates the package, from your machine):
+- **Without npm:** push a tag `v<version>`. Without the `NPM_TOKEN` secret, the release workflow skips npm and still creates a GitHub Release with the package attached. Users then install with:
+  ```bash
+  npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.1.0/devforge-ai-0.1.0.tgz
+  ```
+- **First npm publish** (creates the package, from your machine):
   ```bash
   npm login
   npm publish release/devforge-ai-0.1.0.tgz --access public
