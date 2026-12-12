@@ -65,9 +65,9 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 
 **Alpha (v0.1).** It's usable and has tests, but it's young. What is and isn't verified:
 
-- ✅ **135 automated tests pass:**
+- ✅ **136 automated tests pass:**
   - core: 72
-  - CLI: 17
+  - CLI: 18
   - VS Code extension: 16 (the bundled extension, run against a fake VS Code API)
   - local dashboard: 16
   - web platform end-to-end against PostgreSQL: 14, including the real CLI `login → sync → logout` and Settings applied by `sync`
@@ -83,7 +83,7 @@ Exact details are in [`IMPLEMENTATION_STATUS.md`](docs/development/IMPLEMENTATIO
 Requirements: **Node ≥ 18.18** (20 or 22 LTS recommended) and **git**.
 
 ```bash
-npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.1.1/devforge-ai-0.1.1.tgz
+npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.1.2/devforge-ai-0.1.2.tgz
 ```
 
 Or from source:

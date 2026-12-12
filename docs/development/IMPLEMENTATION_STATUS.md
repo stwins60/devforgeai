@@ -54,7 +54,7 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 
 ## Test results (actually executed)
 
-`npm test` on Node v22.24.0 / Linux, 2026-12-12 — **121 passed, 0 failed** (core 72, web 16, CLI 17, VS Code 16). On 2026-12-11, a fresh clone on Node v18.19.1 and v22.24.0 gave 114. (Earlier reports said 116: running `node --test <dir>` also counted two helper modules, `helpers.js` and `fake-vscode.cjs`, as passing test files. Test scripts now list `*.test.*` files explicitly, which also fixes Node 22, where directory arguments are no longer accepted.)
+`npm test` on Node v22.24.0 / Linux, 2026-12-12 — **122 passed, 0 failed** (core 72, web 16, CLI 18, VS Code 16). On 2026-12-11, a fresh clone on Node v18.19.1 and v22.24.0 gave 114. (Earlier reports said 116: running `node --test <dir>` also counted two helper modules, `helpers.js` and `fake-vscode.cjs`, as passing test files. Test scripts now list `*.test.*` files explicitly, which also fixes Node 22, where directory arguments are no longer accepted.)
 
 - `@devforge/core`: 72 (output guard, policy, security, config, context, tools/executor, providers, engine end-to-end, verification, competency)
 - `@devforge/web`: 16 (token/Host/CSP/headers, traversal, API shapes, delete, no directory creation on unknown ids, container mode)

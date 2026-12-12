@@ -61,7 +61,8 @@ interface RemoteSettings {
 }
 
 type SettingsOutcome =
-  | { status: 'none' }
+  | { status: 'none' } // signed in, but nothing saved on the web Settings page
+  | { status: 'unavailable' } // older platform without Settings
   | { status: 'unchanged'; provider: string; model: string }
   | { status: 'applied' | 'would_apply'; provider: string; model: string; baseUrl: string | null; previous: string | null }
   | { status: 'rejected'; reason: string };
@@ -73,7 +74,7 @@ type SettingsOutcome =
  */
 async function applyRemoteSettings(url: string, token: string, dryRun: boolean): Promise<SettingsOutcome> {
   const r = await call<{ settings: RemoteSettings | null }>(url, '/api/v1/settings', { method: 'GET', token });
-  if (r.status === 404) return { status: 'none' }; // older platform without Settings
+  if (r.status === 404) return { status: 'unavailable' };
   if (r.status !== 200) throw new DevForgeError('platform_error', r.data.message ?? `Fetching settings failed (HTTP ${r.status}).`);
   const s = r.data.settings;
   if (!s) return { status: 'none' };
@@ -95,9 +96,24 @@ async function applyRemoteSettings(url: string, token: string, dryRun: boolean):
   return { status: dryRun ? 'would_apply' : 'applied', provider: s.provider, model: s.model, baseUrl, previous };
 }
 
+/** Next steps when a sync had nothing to do, so "Synced 0 projects" isn't a dead end. */
+function syncHints(summary: { url: string; projects: number; sessions: number }, settings: SettingsOutcome | null): string[] {
+  const hints: string[] = [];
+  if (summary.projects === 0) {
+    hints.push(c.dim('No projects on this machine yet. In a repo, run `devforge init`, then `devforge ask "…"`, and sync again.'));
+  } else if (summary.sessions === 0) {
+    hints.push(c.dim('No sessions yet. Run `devforge ask "…"` (or explain/review/debug) in a project, then sync again.'));
+  }
+  if (settings?.status === 'none') {
+    hints.push(c.dim(`No model saved on the web yet. Choose one at ${summary.url}/settings, then run \`devforge sync\` to apply it.`));
+  }
+  return hints;
+}
+
 function describeSettings(o: SettingsOutcome): string | null {
   switch (o.status) {
     case 'none':
+    case 'unavailable':
       return null;
     case 'unchanged':
       return c.dim(`Model settings unchanged: ${o.provider}/${o.model}.`);
@@ -227,6 +243,7 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
           info(`Would upload ${plural(summary.projects, 'project')}, ${plural(summary.sessions, 'session')} (${summary.transcripts ? 'with' : 'without'} transcripts) and ${plural(summary.evidence, 'evidence record')} to ${creds.url}.`);
           const line = settings && describeSettings(settings);
           if (line) info(line);
+          for (const h of syncHints(summary, settings)) info(h);
         }
         return;
       }
@@ -251,6 +268,7 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
         );
         const line = settings && describeSettings(settings);
         if (line) info(line);
+        for (const h of syncHints(summary, settings)) info(h);
       }
     });
 }

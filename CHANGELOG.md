@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] — 2026-12-12
+
+### Changed
+- `devforge sync` now says what to do next when there was nothing to do. If no projects exist on the machine yet, it suggests `devforge init` and `devforge ask`. If no model is saved on the web Settings page, it links to `<platform>/settings`.
+- `sync --json`: `settings.status` is now `unavailable` (not `none`) when the platform has no Settings API; `none` means signed in with nothing saved.
+
 ## [0.1.1] — 2026-12-12
 
 ### Added

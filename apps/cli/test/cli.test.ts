@@ -198,3 +198,45 @@ test('provider set/list: hosted presets need a model, --model reaches the subcom
   assert.match(over.overriddenHere, /project config/);
   void root;
 });
+
+test('sync points at next steps when there is nothing to upload or apply', async () => {
+  const { createServer } = await import('node:http');
+  const { spawn } = await import('node:child_process');
+  let settings: unknown = null;
+  const server = createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/api/v1/settings') return res.end(JSON.stringify({ settings }));
+    if (req.url === '/api/v1/sync') return req.resume().on('end', () => res.end('{"ok":true}'));
+    res.statusCode = 404;
+    res.end('{}');
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const port = (server.address() as { port: number }).port;
+  const url = `http://127.0.0.1:${port}`;
+  const home = mkdtempSync(join(tmpdir(), 'devforge-home-'));
+  writeFileSync(join(home, 'credentials.json'), JSON.stringify({ url, token: 'dfp_test', email: 't@example.com' }), { mode: 0o600 });
+  const root = repo({ 'a.txt': 'a\n' });
+  const sync = (...extra: string[]) =>
+    new Promise<{ code: number | null; err: string }>((resolve) => {
+      const p = spawn(process.execPath, [BIN, 'sync', ...extra], { cwd: root, env: { PATH: process.env.PATH, HOME: home, DEVFORGE_HOME: home, NO_COLOR: '1' } });
+      let err = '';
+      p.stderr.on('data', (b) => (err += b));
+      p.on('close', (code) => resolve({ code, err }));
+    });
+  try {
+    const empty = await sync();
+    assert.equal(empty.code, 0, empty.err);
+    assert.match(empty.err, /Synced 0 projects/);
+    assert.match(empty.err, /No projects on this machine yet\. In a repo, run `devforge init`/);
+    assert.ok(empty.err.includes(`No model saved on the web yet. Choose one at ${url}/settings`), empty.err);
+
+    assert.match((await sync('--no-settings')).err, /^(?![\s\S]*No model saved)/, '--no-settings: no settings hint');
+
+    settings = { provider: 'groq', model: 'llama-3.3-70b-versatile', baseUrl: null, updatedAt: new Date().toISOString() };
+    const applied = await sync();
+    assert.match(applied.err, /Applied model settings: groq\/llama-3\.3-70b-versatile/);
+    assert.doesNotMatch(applied.err, /No model saved/);
+  } finally {
+    server.close();
+  }
+});
