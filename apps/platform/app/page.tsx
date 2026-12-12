@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { currentUser } from '@/lib/auth';
+import { INSTALL_COMMANDS, REPO_URL, loginCommand } from '@/lib/install';
 
 const PILLARS = [
   {
@@ -16,11 +17,11 @@ const PILLARS = [
   },
 ];
 
-const STEPS = [
+const steps = () => [
   ['devforge init', 'Set up the repo and pick a mode'],
   ['devforge ask "why does this retry loop leak?"', 'Get help at the level you chose'],
   ['devforge verify', 'Show you understood it'],
-  ['devforge login && devforge sync', 'See your progress here'],
+  [`${loginCommand()} && devforge sync`, 'See your progress here'],
 ];
 
 export default async function Landing({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -65,9 +66,19 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
       </section>
 
       <section aria-labelledby="how" className="mx-auto max-w-6xl px-6 py-16">
-        <h2 id="how" className="text-2xl font-semibold tracking-tight">How it works</h2>
+        <h2 id="install" className="text-2xl font-semibold tracking-tight">Install</h2>
+        <p className="mt-2 text-sm text-zinc-400">
+          Needs Node.js 18.18+ and git. DevForge isn&apos;t on npm yet, so install the CLI from{' '}
+          <a href={REPO_URL} className="text-forge-400 underline-offset-4 hover:underline">the source on GitHub</a>:
+        </p>
+        <pre className="mt-4 overflow-x-auto rounded-md border border-zinc-800 bg-zinc-950 p-4 font-mono text-sm text-zinc-200">{INSTALL_COMMANDS}</pre>
+        <p className="mt-3 text-sm text-zinc-500">
+          Check it with <code className="font-mono">devforge doctor</code>. No API key? Add <code className="font-mono">--provider mock</code> to try it offline.
+        </p>
+
+        <h2 id="how" className="mt-14 text-2xl font-semibold tracking-tight">How it works</h2>
         <ol className="mt-8 grid gap-4 md:grid-cols-2">
-          {STEPS.map(([cmd, text], i) => (
+          {steps().map(([cmd, text], i) => (
             <li key={cmd} className="flex gap-4 rounded-xl border border-zinc-800 p-5">
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-zinc-800 text-sm text-zinc-300">{i + 1}</span>
               <div>

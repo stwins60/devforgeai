@@ -4,6 +4,7 @@ import type { Evidence } from '@devforge/core';
 import { buildProfiles, type SkillProfile } from '@devforge/core/competency';
 import { currentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { INSTALL_COMMANDS, loginCommand } from '@/lib/install';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
@@ -61,8 +62,11 @@ export default async function Dashboard() {
       {empty && (
         <section className="rounded-xl border border-forge-600/40 bg-forge-500/5 p-6">
           <h2 className="font-semibold">Connect your CLI</h2>
-          <p className="mt-2 text-sm text-zinc-400">Nothing synced yet. In a terminal with DevForge installed:</p>
-          <pre className="mt-4 overflow-x-auto rounded-md bg-zinc-950 p-4 font-mono text-sm text-zinc-200">{`devforge login --url ${process.env.DEVFORGE_PUBLIC_URL ?? 'http://localhost:3000'}
+          <p className="mt-2 text-sm text-zinc-400">Nothing synced yet.</p>
+          <p className="mt-4 text-sm text-zinc-300">1. Install the DevForge CLI (Node.js 18.18+), if you haven&apos;t:</p>
+          <pre className="mt-2 overflow-x-auto rounded-md bg-zinc-950 p-4 font-mono text-sm text-zinc-200">{INSTALL_COMMANDS}</pre>
+          <p className="mt-4 text-sm text-zinc-300">2. Connect it to this account and upload your progress:</p>
+          <pre className="mt-2 overflow-x-auto rounded-md bg-zinc-950 p-4 font-mono text-sm text-zinc-200">{`${loginCommand()}
 devforge sync`}</pre>
         </section>
       )}
