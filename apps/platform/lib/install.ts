@@ -2,12 +2,12 @@ import { publicUrl } from './config';
 
 export const REPO_URL = 'https://github.com/stwins60/devforgeai';
 
-/** DevForge isn't on npm yet, so the CLI is installed from source. Keep in sync with README "Quick start". */
-export const INSTALL_COMMANDS = `git clone ${REPO_URL}.git
-cd devforgeai
-npm install
-npm run build
-npm link -w devforge-ai   # puts \`devforge\` on your PATH`;
+/** Latest published CLI release (GitHub Release asset built by .github/workflows/release.yml). Bump on release. */
+export const CLI_VERSION = '0.1.0';
+
+/** One-line install from the GitHub Release (no clone, no npm account). Keep in sync with README "Quick start". */
+export const INSTALL_COMMANDS = `npm install -g ${REPO_URL}/releases/download/v${CLI_VERSION}/devforge-ai-${CLI_VERSION}.tgz
+devforge --version`;
 
 /** `devforge login` for this deployment (the CLI defaults to http://localhost:3000). */
 export function loginCommand(): string {

@@ -68,8 +68,9 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
       <section aria-labelledby="how" className="mx-auto max-w-6xl px-6 py-16">
         <h2 id="install" className="text-2xl font-semibold tracking-tight">Install</h2>
         <p className="mt-2 text-sm text-zinc-400">
-          Needs Node.js 18.18+ and git. DevForge isn&apos;t on npm yet, so install the CLI from{' '}
-          <a href={REPO_URL} className="text-forge-400 underline-offset-4 hover:underline">the source on GitHub</a>:
+          Needs Node.js 18.18+ (20 or 22 recommended) and git. One command, no clone needed. The{' '}
+          <a href={`${REPO_URL}/releases`} className="text-forge-400 underline-offset-4 hover:underline">release</a> is built and tested in CI from{' '}
+          <a href={REPO_URL} className="text-forge-400 underline-offset-4 hover:underline">the open-source code</a>:
         </p>
         <pre className="mt-4 overflow-x-auto rounded-md border border-zinc-800 bg-zinc-950 p-4 font-mono text-sm text-zinc-200">{INSTALL_COMMANDS}</pre>
         <p className="mt-3 text-sm text-zinc-500">

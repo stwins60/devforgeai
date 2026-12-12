@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Providers: `openai`, `azure` (Azure AI Foundry / Azure OpenAI), `groq` and `gemini`, alongside `anthropic`, `openai-compatible` and `mock`.
 - New commands: `devforge provider list` and `devforge provider models [id]`, which lists the models your key can use.
 - New VS Code command: **DevForge: Choose Provider and Model**.
-- The web platform's landing page and empty dashboard now show how to install the CLI.
+- The web platform's landing page and empty dashboard show the one-line install from the GitHub Release.
 - npm packaging: `npm run pack:cli` builds a self-contained `devforge-ai` package. A release workflow publishes on `v*` tags, and CI installs the packed CLI from a clean prefix.
 - Optional Cloudflare Tunnel for the web platform (`docker-compose.cloudflare.yml`).
 - Compose networks now separate the services: the tunnel reaches only the platform, the database network is internal, and the local dashboard is on its own network.
