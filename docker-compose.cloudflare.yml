@@ -1,0 +1,23 @@
+# Opt-in Cloudflare Tunnel in front of the web platform. Use together with the main file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.cloudflare.yml up -d --build
+#
+# (or set COMPOSE_FILE=docker-compose.yml:docker-compose.cloudflare.yml in .env).
+# Setup steps are at the top of docker-compose.yml. The tunnel token is a credential: keep it in .env
+# (git-ignored) or your shell, never in a tracked file. Route only http://platform:3000 through it —
+# the local dashboard and the database are on networks the tunnel cannot reach.
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env (Cloudflare Zero Trust → Networks → Tunnels)}"
+    depends_on:
+      - platform
+    networks: [edge]
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

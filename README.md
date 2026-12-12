@@ -249,6 +249,20 @@ docker compose up -d --build
 # then open http://localhost:3000 → Sign up
 ```
 
+To put it on the internet without opening ports, use the optional **Cloudflare Tunnel**:
+
+1. In the Cloudflare dashboard, go to **Zero Trust → Networks → Tunnels**. Create a tunnel and add a public hostname, for example `devforge.example.com`, pointing to `http://platform:3000`.
+2. In `.env`, set `CLOUDFLARE_TUNNEL_TOKEN=<token>` and `DEVFORGE_PUBLIC_URL=https://devforge.example.com`.
+3. Start it:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.cloudflare.yml up -d --build
+   ```
+
+`DEVFORGE_PUBLIC_URL` has to match the hostname. Cookies become `Secure`, and form posts are checked against that origin. If it doesn't match, log-in and sign-up return 403.
+
+The tunnel container is on a network that reaches only the platform. It can't reach the database or the local dashboard, so don't route those through it.
+
 Connect the CLI and upload your progress:
 
 ```bash

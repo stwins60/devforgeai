@@ -31,6 +31,11 @@ Honest list of what the current implementation does **not** do, or does only par
 - Sync is push-only and upserts; sessions deleted locally are not deleted on the server. There is no way to delete synced data from the UI yet (deleting the user row cascades, but there's no button).
 - Session titles (derived from your question) are uploaded even without `--include-transcripts`.
 - CLI credentials are a 0600 JSON file, not the OS keychain.
+- Cloudflare Tunnel (`docker-compose.cloudflare.yml`):
+  - What was tested: the compose files validate, a missing token fails clearly, and the network isolation was checked on Linux (the tunnel network reaches the platform only).
+  - Not tested: a real tunnel against a Cloudflare account.
+  - Rate limits: sign-up and device-code limits are global, so everyone using the public hostname shares them.
+  - Recommended: add Cloudflare WAF or rate-limit rules in front of the tunnel.
 - Tested via HTTP end-to-end tests and the real CLI against the Docker stack on Linux; pages were checked in headless Chromium (landing, login, signup). No accessibility audit, no load testing, no browser JS behaviour tested (the forms don't need JS).
 
 ## Assistance enforcement

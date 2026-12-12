@@ -11,7 +11,7 @@ so this needs a hosted service (spec §31, §35.4, §38, §39) and a way for the
 
 ## Decision
 - **`apps/platform`**: Next.js 16 (App Router, React 19, server components), Tailwind CSS 4, TypeScript. Requires Node ≥ 20.9
-  (the CLI/core still support Node 18). Built as a standalone Docker image; `docker-compose.yml` adds PostgreSQL 17.
+  (the CLI/core still support Node 18). Built as a standalone Docker image; `docker-compose.yml` adds PostgreSQL 17. For public access there is an optional Cloudflare Tunnel (`docker-compose.cloudflare.yml`, added 2026-12-12). The tunnel is on the `edge` network with the platform only; the database network is `internal`; the local dashboard is on a separate network.
 - **Database**: PostgreSQL via `pg` with plain SQL migrations (`apps/platform/migrations`, applied at start under an advisory
   lock). No ORM yet: six tables, hand-written parameterised queries. Prisma/Drizzle can come when the schema grows.
 - **Auth (first-party, no third-party auth library)**:

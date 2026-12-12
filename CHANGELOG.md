@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Optional Cloudflare Tunnel for the web platform (`docker-compose.cloudflare.yml`).
+- Compose networks now separate the services: the tunnel reaches only the platform, the database network is internal, and the local dashboard is on its own network.
+
+### Fixed
+- `safeResolve` resolves symlinks in the workspace root before checking a path. Before, a workspace under a symlinked path (for example the macOS temp folder) had its own files rejected.
+
 ## [0.1.0] — 2026-12-11
 
 First public release (alpha).

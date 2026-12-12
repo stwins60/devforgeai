@@ -8,6 +8,13 @@
 #
 # Ports are published on the host's 127.0.0.1 only. To serve the platform publicly, put it behind an
 # HTTPS reverse proxy and set DEVFORGE_PUBLIC_URL to the https URL (cookies become Secure automatically).
+#
+# Public access via Cloudflare Tunnel (no inbound ports opened; opt-in, see docker-compose.cloudflare.yml):
+#   1. Cloudflare dashboard → Zero Trust → Networks → Tunnels → create a tunnel (cloudflared).
+#   2. Add a public hostname, e.g. devforge.example.com → service http://platform:3000
+#   3. In .env: CLOUDFLARE_TUNNEL_TOKEN=<token>  and  DEVFORGE_PUBLIC_URL=https://devforge.example.com
+#   4. docker compose -f docker-compose.yml -f docker-compose.cloudflare.yml up -d --build
+# The tunnel can reach only the platform (edge network) — never the database or the local dashboard.
 services:
   db:
     image: postgres:17-alpine
@@ -22,6 +29,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    networks: [backend]
     restart: unless-stopped
 
   platform:
@@ -37,6 +45,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks: [backend, edge]
     read_only: true
     tmpfs:
       - /tmp
@@ -63,6 +72,7 @@ services:
       - "127.0.0.1:${DEVFORGE_DASHBOARD_PORT:-4777}:4777"
     volumes:
       - "${DEVFORGE_HOME:-~/.devforge}:/data"
+    networks: [local]
     read_only: true
     tmpfs:
       - /tmp
@@ -71,6 +81,12 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+
+networks:
+  backend:
+    internal: true # db ↔ platform only; no route out
+  edge: {}
+  local: {}
 
 volumes:
   pgdata:
