@@ -196,6 +196,9 @@ test('provider set/list: hosted presets need a model, --model reaches the subcom
   run('init', '--provider', 'mock');
   const over = JSON.parse(run('--json', 'provider', 'set', 'groq', '--model', 'llama-3.3-70b-versatile').stdout);
   assert.match(over.overriddenHere, /project config/);
+  const mixed = run('provider', 'set', 'openai', '--model', 'claude-opus-5-5');
+  assert.equal(mixed.code, 0, 'a mismatch warns but does not block (custom gateways exist)');
+  assert.match(mixed.stderr, /"claude-opus-5-5" looks like a model from Anthropic, not OpenAI/);
   void root;
 });
 
@@ -231,6 +234,11 @@ test('sync points at next steps when there is nothing to upload or apply', async
     assert.ok(empty.err.includes(`No model saved on the web yet. Choose one at ${url}/settings`), empty.err);
 
     assert.match((await sync('--no-settings')).err, /^(?![\s\S]*No model saved)/, '--no-settings: no settings hint');
+
+    settings = { provider: 'openai', model: 'claude-opus-5-5', baseUrl: null, updatedAt: new Date().toISOString() };
+    const mixed = await sync();
+    assert.match(mixed.err, /Ignored model settings from the platform: "claude-opus-5-5" is from Anthropic, but the provider is openai\. Fix it at http:\/\/127\.0\.0\.1:\d+\/settings/);
+    assert.equal(existsSync(join(home, 'config.yaml')), false, 'mismatched settings are not written');
 
     settings = { provider: 'groq', model: 'llama-3.3-70b-versatile', baseUrl: null, updatedAt: new Date().toISOString() };
     const applied = await sync();

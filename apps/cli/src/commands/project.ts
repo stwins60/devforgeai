@@ -17,6 +17,7 @@ import {
   containsSecret,
   createProvider,
   setUserProvider,
+  modelProviderMismatch,
   providerOverrideNotice,
   detectValidationCommand,
   devforgeHome,
@@ -248,6 +249,8 @@ export function registerProjectCommands(program: Command, opts: Opts): void {
       setUserProvider({ provider: id, model: cmd.model ?? o.model, baseUrl: cmd.baseUrl, apiKeyEnv: cmd.apiKeyEnv });
       if (o.json) return printJson({ path, ai, overriddenHere: providerOverrideNotice(resolveWorkspace(o.cwd ?? process.cwd()).root, ai) });
       info(c.green(`Provider set to ${ai.provider} (${ai.model}) in ${path}`));
+      const owner = ai.model ? modelProviderMismatch(ai.provider, ai.model) : null;
+      if (owner) info(c.yellow(`  "${ai.model}" looks like a model from ${owner.label}, not ${PROVIDER_PRESETS[ai.provider].label}. Requests will likely fail; try \`devforge provider models ${ai.provider}\`.`));
       if (PROVIDER_PRESETS[ai.provider].requiresKey && !process.env[keyEnv]) info(c.yellow(`  ${keyEnv} is not set in this shell. Export it before asking questions.`));
       const notice = providerOverrideNotice(resolveWorkspace(o.cwd ?? process.cwd()).root, ai);
       if (notice) info(c.yellow(`  ${notice}`));

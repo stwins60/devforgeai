@@ -1,6 +1,6 @@
 {
   "name": "devforge-ai",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "DevForge AI command-line interface",
   "license": "MIT",

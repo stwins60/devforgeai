@@ -6,6 +6,7 @@ import {
   MODEL_ID_PATTERN,
   WEB_SETTINGS_PROVIDERS,
   isAzureEndpoint,
+  modelProviderMismatch,
   readUserProvider,
   setUserProvider,
   type Evidence,
@@ -80,6 +81,8 @@ async function applyRemoteSettings(url: string, token: string, dryRun: boolean):
   if (!s) return { status: 'none' };
   if (!(WEB_SETTINGS_PROVIDERS as readonly string[]).includes(s.provider)) return { status: 'rejected', reason: `unsupported provider "${String(s.provider)}"` };
   if (typeof s.model !== 'string' || !MODEL_ID_PATTERN.test(s.model)) return { status: 'rejected', reason: 'invalid model id' };
+  const owner = modelProviderMismatch(s.provider, s.model);
+  if (owner) return { status: 'rejected', reason: `"${s.model}" is from ${owner.label}, but the provider is ${s.provider}. Fix it at ${url}/settings` };
   const baseUrl = s.provider === 'azure' ? s.baseUrl : null;
   if (s.provider === 'azure' && (!baseUrl || !isAzureEndpoint(baseUrl))) return { status: 'rejected', reason: 'Azure endpoint must be an https Azure hostname' };
 
