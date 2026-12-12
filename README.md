@@ -65,12 +65,12 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 
 **Alpha (v0.1).** It's usable and has tests, but it's young. What is and isn't verified:
 
-- ✅ **126 automated tests pass:**
+- ✅ **127 automated tests pass:**
   - core: 67
   - CLI: 16
   - VS Code extension: 15 (the bundled extension, run against a fake VS Code API)
   - local dashboard: 16
-  - web platform end-to-end against PostgreSQL: 12, including the real CLI `login → sync → logout`
+  - web platform end-to-end against PostgreSQL: 13, including the real CLI `login → sync → logout`
 - ✅ The Anthropic provider is tested against a local stub of its streaming format. The OpenAI-compatible provider is tested against a stub too.
 - ⚠️ **No evaluation against a live model has been done yet.** The quality of real mentor answers is unmeasured.
 - ⚠️ The VS Code extension installs into a real VS Code server, but it hasn't been used in a real VS Code window.

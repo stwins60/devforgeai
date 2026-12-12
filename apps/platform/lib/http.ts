@@ -8,7 +8,9 @@ import type { CookieSpec } from './auth';
  */
 export function sameOrigin(req: Request): boolean {
   const origin = req.headers.get('origin');
-  if (origin) return origin === publicUrl().origin;
+  // Browsers send the literal "null" for privacy-sensitive contexts (e.g. a no-referrer policy).
+  // Then fall back to Sec-Fetch-Site, which page scripts cannot set or forge.
+  if (origin && origin !== 'null') return origin === publicUrl().origin;
   return req.headers.get('sec-fetch-site') === 'same-origin';
 }
 

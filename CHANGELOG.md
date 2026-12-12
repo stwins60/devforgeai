@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Compose networks now separate the services: the tunnel reaches only the platform, the database network is internal, and the local dashboard is on its own network.
 
 ### Fixed
+- Sign-up, log-in and other form posts returned 403 in real browsers. The `Referrer-Policy: no-referrer` header made browsers send `Origin: null`. The policy is now `same-origin`, and `Origin: null` is accepted only when `Sec-Fetch-Site: same-origin` vouches for it.
 - `safeResolve` resolves symlinks in the workspace root before checking a path. Before, a workspace under a symlinked path (for example the macOS temp folder) had its own files rejected.
 
 ## [0.1.0] — 2026-12-11

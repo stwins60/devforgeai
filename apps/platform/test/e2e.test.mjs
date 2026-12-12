@@ -14,8 +14,8 @@ const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'cli', 'di
 const run = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 const PASSWORD = 'correct horse battery';
 
-async function req(path, { method = 'GET', form, json, cookie, token, origin = ORIGIN } = {}) {
-  const headers = {};
+async function req(path, { method = 'GET', form, json, cookie, token, origin = ORIGIN, headers: extra = {} } = {}) {
+  const headers = { ...extra };
   let body;
   if (form) {
     body = new URLSearchParams(form).toString();
@@ -79,6 +79,17 @@ test('signup: cross-origin posts are rejected (CSRF)', async () => {
   assert.equal(r.status, 403);
   const r2 = await req('/auth/signup', { method: 'POST', origin: null, form: { name: 'x', email: `x${run}@ex.com`, password: PASSWORD, confirm: PASSWORD } });
   assert.equal(r2.status, 403, 'no Origin and no Sec-Fetch-Site must be rejected');
+  const r3 = await req('/auth/signup', { method: 'POST', origin: 'null', headers: { 'sec-fetch-site': 'cross-site' }, form: { name: 'x', email: `x${run}@ex.com`, password: PASSWORD, confirm: PASSWORD } });
+  assert.equal(r3.status, 403, 'Origin: null from another site must be rejected');
+});
+
+test('signup: browsers sending Origin: null on same-origin posts are accepted', async () => {
+  // Real browsers send `Origin: null` under some referrer policies; Sec-Fetch-Site vouches for them.
+  const r = await req('/auth/signup', { method: 'POST', origin: 'null', headers: { 'sec-fetch-site': 'same-origin' }, form: { name: 'x', email: `n${run}@ex.com`, password: 'short', confirm: 'short' } });
+  assert.equal(r.status, 303);
+  assert.match(r.location, /error=password_short/);
+  const page = await fetch(new URL('/signup', BASE));
+  assert.equal(page.headers.get('referrer-policy'), 'same-origin', 'no-referrer makes browsers send Origin: null');
 });
 
 test('signup: validation errors redirect back with a reason', async () => {
