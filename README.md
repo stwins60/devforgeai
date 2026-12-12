@@ -83,6 +83,12 @@ Exact details are in [`IMPLEMENTATION_STATUS.md`](docs/development/IMPLEMENTATIO
 Requirements: **Node ≥ 18.18** (20 or 22 LTS recommended) and **git**.
 
 ```bash
+npm install -g devforge-ai          # once v0.1.0 is on npm (maintainers: CONTRIBUTING.md → Releasing)
+```
+
+Or from source:
+
+```bash
 git clone https://github.com/stwins60/devforgeai.git
 cd devforgeai
 npm install

@@ -44,6 +44,27 @@ Business logic belongs in `packages/core`, so every surface behaves the same.
 
 Small, focused PRs get reviewed fastest.
 
+## Releasing (maintainers)
+
+The CLI is published to npm as `devforge-ai`. The workspace packages are private, so `scripts/pack-cli.mjs` bundles them into one self-contained package (`release/devforge-ai-<version>.tgz`). Third-party dependencies stay pinned in that package.
+
+```bash
+npm run pack:cli                                     # build + pack
+npm install -g ./release/devforge-ai-0.1.0.tgz       # try it like a user would
+```
+
+- **First publish** (creates the package, from your machine):
+  ```bash
+  npm login
+  npm publish release/devforge-ai-0.1.0.tgz --access public
+  ```
+- **After that:**
+  1. Bump `version` in `apps/cli/package.json`.
+  2. Update `CHANGELOG.md`.
+  3. Push a tag `v<version>`.
+
+  `.github/workflows/release.yml` then tests, packs, smoke-installs, publishes with npm provenance (repository secret `NPM_TOKEN`, a granular token limited to `devforge-ai`) and creates a GitHub Release with the tarball.
+
 ## Reporting bugs and ideas
 
 Use the issue templates. For bugs, include `devforge doctor --json` output, your OS and Node version, and steps to reproduce. **Never paste API keys, tokens or private code.**

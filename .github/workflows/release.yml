@@ -1,0 +1,50 @@
+name: release
+
+# Push a tag like v0.1.1 (matching apps/cli/package.json "version") to publish `devforge-ai` to npm
+# and attach the package to a GitHub Release. Needs the repository secret NPM_TOKEN
+# (npmjs.com → Access Tokens → Granular, publish rights for devforge-ai only).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # create the GitHub Release
+  id-token: write # npm provenance (links the package to this workflow run)
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run typecheck
+      - run: npm test
+      - name: Check tag matches the CLI version
+        run: |
+          v=$(node -p "require('./apps/cli/package.json').version")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME != apps/cli version v$v"; exit 1; }
+      - name: Pack
+        id: pack
+        run: echo "tgz=$(node scripts/pack-cli.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test the packed CLI from a clean prefix
+        run: |
+          npm install -g --prefix "$RUNNER_TEMP/p" "${{ steps.pack.outputs.tgz }}"
+          "$RUNNER_TEMP/p/bin/devforge" --version
+          "$RUNNER_TEMP/p/bin/devforge" provider list
+      - name: Publish to npm
+        run: npm publish "${{ steps.pack.outputs.tgz }}" --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: GitHub Release
+        run: |
+          gh release create "$GITHUB_REF_NAME" "${{ steps.pack.outputs.tgz }}" \
+            --title "DevForge AI $GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md. Install with: npm install -g devforge-ai"
+        env:
+          GH_TOKEN: ${{ github.token }}

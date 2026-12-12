@@ -31,6 +31,13 @@ jobs:
       - name: Annotate test failures
         if: failure()
         run: node .github/scripts/annotate-test-failures.mjs test.log
+      - name: Pack the CLI and install it from a clean prefix
+        shell: bash
+        run: |
+          tgz=$(node scripts/pack-cli.mjs)
+          npm install -g --prefix "$RUNNER_TEMP/p" "$tgz"
+          "$RUNNER_TEMP/p/bin/devforge" --version
+          "$RUNNER_TEMP/p/bin/devforge" provider list
 
   platform:
     runs-on: ubuntu-latest

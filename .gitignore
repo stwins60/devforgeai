@@ -9,3 +9,4 @@ coverage/
 *.vsix
 .next/
 next-env.d.ts
+release/
