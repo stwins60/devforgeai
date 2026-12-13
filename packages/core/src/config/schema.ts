@@ -80,6 +80,13 @@ export const ConfigFileSchema = z
       .strict()
       .optional(),
     telemetry: z.object({ enabled: z.boolean().optional() }).strict().optional(),
+    /** Local data retention. Honoured from user config only (a repository cannot delete your history). */
+    data: z
+      .object({
+        session_retention_days: z.number().int().min(1).max(3650).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type ConfigFile = z.infer<typeof ConfigFileSchema>;
@@ -134,6 +141,8 @@ export interface ResolvedConfig {
   };
   security: { secretDetection: boolean; redactSensitiveData: boolean; allowProductionChanges: boolean };
   telemetry: { enabled: boolean };
+  /** Sessions older than this many days are deleted automatically (undefined = keep). */
+  data: { sessionRetentionDays?: number };
   orgPolicy: OrgPolicy;
   /** Which files contributed, in precedence order (lowest first). For `devforge config show`. */
   sources: string[];

@@ -255,3 +255,21 @@ test('sync points at next steps when there is nothing to upload or apply', async
     server.close();
   }
 });
+
+test('data export and purge (purge needs --confirm when non-interactive)', () => {
+  const { run, root, home } = setup();
+  assert.equal(run('--provider', 'mock', 'ask', 'how does git rebase work').code, 0);
+  const exp = JSON.parse(run('data', 'export').stdout) as { projects: { sessions: unknown[] }[] };
+  assert.equal(exp.projects[0]!.sessions.length, 1);
+  const out = join(root, 'export.json');
+  assert.equal(run('--json', 'data', 'export', '--out', out).code, 0);
+  assert.ok(existsSync(out));
+  assert.equal(run('data', 'export', '--out', out).code !== 0, true, 'never overwrites an existing file');
+  const refused = run('--non-interactive', 'data', 'purge', '--project');
+  assert.equal(refused.code, 5);
+  assert.equal(run('--json', 'data', 'purge', '--project', '--confirm').code, 0);
+  assert.equal((JSON.parse(run('--json', 'history').stdout) as unknown[]).length, 0);
+  assert.equal(run('data', 'purge', '--all', '--project', '--confirm').code, 2);
+  assert.equal(run('--json', 'data', 'purge', '--all', '--confirm').code, 0);
+  assert.ok(!existsSync(join(home, 'projects')));
+});

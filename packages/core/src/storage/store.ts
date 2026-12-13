@@ -211,6 +211,64 @@ export class LocalStore {
     return true;
   }
 
+  /** Creation date encoded in a session id (ses_YYYYMMDD_…), so retention needs no file reads. */
+  static sessionDate(id: string): Date | undefined {
+    const m = /^[a-z]{2,4}_(\d{4})(\d{2})(\d{2})_/.exec(id);
+    return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : undefined;
+  }
+
+  /** Delete sessions created before `before` (all projects, or one). Returns the number deleted. */
+  pruneSessions(before: Date, projectId?: string): number {
+    const dir = join(this.home, 'projects');
+    if (!existsSync(dir)) return 0;
+    let n = 0;
+    for (const pid of projectId ? [projectId] : readdirSync(dir)) {
+      if (!/^[0-9a-f]{16}$/.test(pid)) continue;
+      const sdir = join(dir, pid, 'sessions');
+      if (!existsSync(sdir)) continue;
+      for (const f of readdirSync(sdir)) {
+        const id = f.replace(/\.json$/, '');
+        const d = LocalStore.sessionDate(id);
+        // Ids carry the UTC day only: delete when the whole day is older than the cutoff (never early).
+        if (f.endsWith('.json') && d && d.getTime() + 86_400_000 <= before.getTime()) {
+          this.deleteSession(pid, id);
+          n++;
+        }
+      }
+    }
+    return n;
+  }
+
+  /** Remove a project's sessions and evidence (the project record stays until `purgeAll`). */
+  purgeProject(projectId: string): void {
+    const dir = this.projectDir(projectId);
+    rmSync(join(dir, 'sessions'), { recursive: true, force: true });
+    rmSync(join(dir, 'evidence.jsonl'), { force: true });
+    const st = this.getState();
+    delete st.lastSessionByProject[projectId];
+    this.saveState(st);
+  }
+
+  /** Remove all local history: projects, sessions, evidence, audit log and state. Config and login are kept. */
+  purgeAll(): void {
+    for (const name of ['projects', 'audit.jsonl', 'state.json', 'checkpoints', 'assessments']) rmSync(join(this.home, name), { recursive: true, force: true });
+  }
+
+  /** Everything DevForge stores about you locally, as one JSON document (no credentials, no config). */
+  exportAll(): { exportedAt: string; home: string; projects: (ProjectRecord & { sessions: Session[]; evidence: Evidence[] })[]; audit: AuditRecord[]; state: LocalState } {
+    return {
+      exportedAt: new Date().toISOString(),
+      home: this.home,
+      projects: this.listProjects().map((p) => ({
+        ...p,
+        sessions: this.listSessions(p.id),
+        evidence: readJsonl<Evidence>(join(this.projectDir(p.id), 'evidence.jsonl')),
+      })),
+      audit: this.readAudit(),
+      state: this.getState(),
+    };
+  }
+
   /* evidence */
   addEvidence(e: Evidence): void {
     appendJsonl(join(this.projectDir(e.projectId), 'evidence.jsonl'), e);

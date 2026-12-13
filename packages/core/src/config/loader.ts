@@ -105,6 +105,10 @@ export function resolveConfig(
         void _k;
         project.ai = rest;
       }
+      if (project.data !== undefined) {
+        warnings.push('Ignored data.* in project config (retention is a personal setting; set it in ~/.devforge/config.yaml).');
+        delete project.data;
+      }
       layers.push(project);
       sources.push(projectConfigPath(root));
     }
@@ -204,6 +208,7 @@ export function resolveConfig(
       allowProductionChanges: merged.security?.allow_production_changes ?? false,
     },
     telemetry: { enabled: org.telemetry_allowed === false ? false : merged.telemetry?.enabled ?? false },
+    data: { sessionRetentionDays: merged.data?.session_retention_days },
     orgPolicy: org,
     sources,
     warnings,

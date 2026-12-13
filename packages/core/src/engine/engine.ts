@@ -96,6 +96,8 @@ export class DevForgeEngine {
     this.store = opts.store ?? new LocalStore();
     this.providerInstance = opts.provider;
     this.store.registerProject({ id: this.workspace.projectId, root: this.workspace.root, name: this.config.project.name });
+    const days = this.config.data.sessionRetentionDays;
+    if (days) this.store.pruneSessions(new Date(Date.now() - days * 86_400_000));
   }
 
   get provider(): AIProvider {
