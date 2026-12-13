@@ -9,6 +9,7 @@ import {
   type Session,
 } from '@devforge/core';
 import { makeEngine } from '../engine.js';
+import { retentionNudge } from './learn.js';
 import { eventHandler, footer, resultJson } from '../render.js';
 import { c, info, isInteractive, parseLevel, parseLines, printJson, type GlobalOptions } from '../ui.js';
 
@@ -32,6 +33,7 @@ async function run(
     if (o.json) printJson(resultJson(r));
     const verifyOn = engine.config.learning.enabled && engine.config.learning.verification !== 'off';
     footer(o, r, verifyOn && MODE_PROFILES[r.decision.mode].offerVerification && engine.config.learning.verification === 'adaptive');
+    if (r.modelCalled && MODE_PROFILES[r.decision.mode].offerVerification) retentionNudge(o, engine);
     return r;
   } catch (e) {
     h.finish();

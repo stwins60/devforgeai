@@ -273,3 +273,35 @@ test('data export and purge (purge needs --confirm when non-interactive)', () =>
   assert.equal(run('--json', 'data', 'purge', '--all', '--confirm').code, 0);
   assert.ok(!existsSync(join(home, 'projects')));
 });
+
+test('refresh: lists due skills, nudges once, records refresh evidence, snoozes and switches off', async () => {
+  const { createHash } = await import('node:crypto');
+  const { realpathSync } = await import('node:fs');
+  const { run, root, home } = setup();
+  const pid = createHash('sha256').update(realpathSync(root)).digest('hex').slice(0, 16);
+  mkdirSync(join(home, 'projects', pid), { recursive: true });
+  const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
+  const ev = (id: string) => JSON.stringify({ id, projectId: pid, skill: 'git', source: 'verification', score: 0.7, confidence: 0.6, evaluator: 'deterministic', timestamp: old });
+  writeFileSync(join(home, 'projects', pid, 'evidence.jsonl'), `${ev('ev_a')}\n${ev('ev_b')}\n`);
+
+  const list = JSON.parse(run('--json', 'refresh').stdout) as { due: { skill: string }[] };
+  assert.deepEqual(list.due.map((d) => d.skill), ['git']);
+
+  const ask1 = run('--provider', 'mock', '-m', 'learning', 'ask', 'how do I use git rebase');
+  assert.match(ask1.stderr, /refresh due: Git/);
+  const ask2 = run('--provider', 'mock', '-m', 'learning', 'ask', 'and cherry-pick?');
+  assert.doesNotMatch(ask2.stderr, /refresh due/, 'at most once a day');
+
+  const answers = join(root, 'answers.json');
+  writeFileSync(answers, JSON.stringify(['Rebase rewrites commits onto a new base; it keeps history linear but changes hashes, so avoid it on shared branches.', 'x']));
+  const r = run('--provider', 'mock', '--json', 'refresh', 'git', '--answers-file', answers);
+  assert.equal(r.code, 0, r.stderr);
+  const evidence = readFileSync(join(home, 'projects', pid, 'evidence.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { skill: string; details?: { refreshOf?: string } });
+  assert.ok(evidence.filter((e) => e.details?.refreshOf === 'git').every((e) => e.skill === 'git'));
+  assert.equal(evidence.filter((e) => e.details?.refreshOf === 'git').length, 2);
+  assert.equal((JSON.parse(run('--json', 'refresh').stdout) as { due: unknown[] }).due.length, 0, 'fresh evidence clears the due date');
+
+  assert.equal(run('refresh', 'nope', '--snooze', '3').code !== 0, true);
+  assert.equal(JSON.parse(run('--json', 'refresh', 'git', '--snooze', '3').stdout).snoozed[0], 'git');
+  assert.equal(JSON.parse(run('--json', 'refresh', '--off').stdout).prompts, 'off');
+});

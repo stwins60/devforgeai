@@ -80,6 +80,10 @@ export interface AuditRecord {
 export interface LocalState {
   modeByProject: Record<string, Mode>;
   lastSessionByProject: Record<string, string>;
+  /** Knowledge-retention prompts: per-skill snoozes, opt-out, last nudge time. */
+  retention?: { snoozedUntil: Record<string, string>; promptsOff?: boolean; lastPromptAt?: string };
+  /** Active assessment per project (mode to restore when it ends). */
+  assessments?: Record<string, { id: string; taskId: string; skill: string; startedAt: string; dir: string; previousMode?: Mode }>;
 }
 
 export interface ProjectRecord {

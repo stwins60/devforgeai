@@ -94,3 +94,18 @@ test('confidence drops when model and deterministic grading disagree', async () 
   assert.ok(Math.abs(g.modelScore! - g.deterministicScore) > 0.4);
   assert.equal(g.confidence, 0.35);
 });
+
+test('retention: due refreshes respect snoozes; the nudge is opt-out and daily', async () => {
+  const { dueRefreshes, shouldNudge } = await import('../src/competency/retention.js');
+  const old = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const profiles = buildProfiles([ev({ timestamp: old }), ev({ timestamp: old }), ev({ skill: 'git' })]);
+  const due = dueRefreshes(profiles, { snoozedUntil: {} });
+  assert.deepEqual(due.map((d) => d.skill), ['terraform'], 'git was just demonstrated, terraform is overdue');
+  assert.ok(due[0]!.overdueDays > 0);
+  const snoozed = dueRefreshes(profiles, { snoozedUntil: { terraform: new Date(Date.now() + 86_400_000).toISOString() } });
+  assert.equal(snoozed.length, 0);
+  assert.equal(shouldNudge({ snoozedUntil: {} }, due), true);
+  assert.equal(shouldNudge({ snoozedUntil: {}, promptsOff: true }, due), false);
+  assert.equal(shouldNudge({ snoozedUntil: {}, lastPromptAt: new Date().toISOString() }, due), false);
+  assert.equal(shouldNudge({ snoozedUntil: {} }, []), false);
+});

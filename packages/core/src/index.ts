@@ -24,6 +24,7 @@ export * from './storage/store.js';
 export * from './knowledge/verification.js';
 export * from './competency/taxonomy.js';
 export * from './competency/profile.js';
+export * from './competency/retention.js';
 export * from './prompts/mentor.js';
 export * from './git/git.js';
 export * from './engine/engine.js';
