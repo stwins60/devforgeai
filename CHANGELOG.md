@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+- Install with `npm install -g devforge-ai`. The package is on npm with provenance from 0.2.0, and the website and README now show this command.
+
+### Fixed
+- VS Code inline completions never appeared when the workspace folder was opened through a symlink, such as macOS `/var` → `/private/var`, or a Windows 8.3 short name. The extension now resolves the file's real path before checking that it is inside the workspace.
+
 ## [0.2.0] — 2026-12-13
 
 ### Added

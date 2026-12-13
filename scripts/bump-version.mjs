@@ -4,7 +4,8 @@
 //
 // Files: apps/cli/package.json, apps/vscode-extension/package.json (kept in step so every release can go
 // to the Marketplace), package-lock.json, apps/platform/lib/install.ts, CHANGELOG.md, and the release-tarball
-// install URLs in README.md, CONTRIBUTING.md and docs/integrations/GITHUB.md.
+// install references (`releases/download/vX/devforge-ai-X.tgz` and `devforge-ai@X`) in README.md,
+// CONTRIBUTING.md and docs/integrations/GITHUB.md (docs without either form are left alone).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,7 +69,12 @@ function main() {
   });
   edit('apps/platform/lib/install.ts', (s) => s.replace(`CLI_VERSION = '${old}'`, `CLI_VERSION = '${next}'`));
   const url = (v) => `releases/download/v${v}/devforge-ai-${v}.tgz`;
-  for (const doc of ['README.md', 'CONTRIBUTING.md', 'docs/integrations/GITHUB.md']) edit(doc, (s) => s.replaceAll(url(old), url(next)));
+  const pin = (v) => `devforge-ai@${v}`;
+  for (const doc of ['README.md', 'CONTRIBUTING.md', 'docs/integrations/GITHUB.md']) {
+    const before = read(doc);
+    const after = before.replaceAll(url(old), url(next)).replaceAll(pin(old), pin(next));
+    if (after !== before) out.set(doc, after);
+  }
   for (const [p, content] of out) writeFileSync(path(p), content);
 
   process.stdout.write(next + '\n');

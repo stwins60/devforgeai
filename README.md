@@ -83,8 +83,10 @@ Exact details are in [`IMPLEMENTATION_STATUS.md`](docs/development/IMPLEMENTATIO
 Requirements: **Node ≥ 18.18** (20 or 22 LTS recommended) and **git**.
 
 ```bash
-npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.2.0/devforge-ai-0.2.0.tgz
+npm install -g devforge-ai
 ```
+
+Releases are published from GitHub Actions with [npm provenance](https://docs.npmjs.com/generating-provenance-statements). Each [GitHub Release](https://github.com/stwins60/devforgeai/releases) also has the package tarball and the VS Code extension (`.vsix`).
 
 Or from source:
 
@@ -479,7 +481,7 @@ Next up (see [ROADMAP.md](docs/development/ROADMAP.md)):
 - An evaluation suite run against real models: policy compliance, hint quality, grading consistency
 - Web platform: email verification, password reset, MFA/SSO, data export and deletion from the web
 - A GitHub PR-review app, remote sandboxes for assessments, and JetBrains/Neovim clients
-- `devforge-ai` on npm (the release workflow is ready; the first publish is pending)
+- Homebrew and winget packages
 
 ## Contributing
 

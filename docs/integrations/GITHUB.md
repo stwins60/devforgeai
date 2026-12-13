@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.2.0/devforge-ai-0.2.0.tgz
+      - run: npm install -g devforge-ai@0.2.0
       - name: Review the pull request diff
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

@@ -11,7 +11,7 @@ Last reviewed: 2026-12-13 (P1 and P2 built; unreleased).
 4. **AI eval harness skeleton** (`tests/ai-evaluations`), policy-compliance suite. — Signal: nightly report.
 5. **ESLint + Prettier** config and CI step.
 6. **Web platform account basics**: email verification, password reset, account deletion and synced-data deletion from the UI. — Signal: e2e tests.
-7. **Publish to npm** (`devforge-ai`): the release automation is in place (`cut-release` → `release.yml`, trusted publishing or `NPM_TOKEN`); the first publish must be done by hand to create the package. Then switch the site and README to `npm install -g devforge-ai`. — Signal: `npm view devforge-ai` shows the release.
+7. **Switch npm publishing to trusted publishing** (OIDC) and remove the `NPM_TOKEN` secret: configure the trusted publisher for `devforge-ai` on npmjs.com, then set `NPM_TRUSTED_PUBLISHING=true`.
 
 ## Next (follow-ups from P1/P2)
 
@@ -24,7 +24,8 @@ Last reviewed: 2026-12-13 (P1 and P2 built; unreleased).
 
 ## Done
 
-- **P1/P2 (2026-12-13, unreleased)**:
+- **Published to npm**: `devforge-ai@0.2.0` (2026-12-13, with provenance); site and README install with `npm install -g devforge-ai`.
+- **P1/P2 (released in 0.2.0)**:
   - Agent loop: read/search tools, patch proposals, checkpoints, `devforge apply` and `devforge undo`.
   - Skills taxonomy (`skills.yaml`) and repo skill inference.
   - `devforge assess` and `devforge simulate` with deterministic validators.

@@ -71,14 +71,14 @@ Pushing a `v*` tag runs `release.yml` on its own.
 
 ### npm publishing
 
-- **First publish** creates the package and has to come from a maintainer's machine:
+- `devforge-ai` was first published as 0.2.0 on 2026-12-13, from CI with `NPM_TOKEN`. npm put that first version through *staged publishing* and validated it before it went live. If the account changes, the first publish of a new package name has to be done from a maintainer's machine:
   ```bash
   npm login
   npm run pack:cli
   npm publish ./release/devforge-ai-<version>.tgz --access public
   ```
 - **Then, from CI.** Preferred: trusted publishing, which needs no stored secret. On npmjs.com go to `devforge-ai` → Settings → Trusted publisher → GitHub Actions and enter repository `stwins60/devforgeai` and workflow `release.yml`. Then set the repository **variable** `NPM_TRUSTED_PUBLISHING` to `true` (Settings → Secrets and variables → Actions → Variables). The alternative is a repository **secret** `NPM_TOKEN`: a granular token with publish rights for `devforge-ai` only.
-- With neither configured, npm publishing is skipped and users install from the GitHub Release:
+- With neither configured, npm publishing is skipped. Users can still install from the GitHub Release:
   ```bash
   npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.2.0/devforge-ai-0.2.0.tgz
   ```
