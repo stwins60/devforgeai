@@ -47,6 +47,7 @@ export class MockProvider implements AIProvider {
         ],
       });
     }
+    if (/as an agent that can inspect the repository/.test(req.system)) return this.agentTurn(req);
     const levelMatch = /Level (\d) —/.exec(req.system);
     const level = levelMatch ? Number(levelMatch[1]) : 6;
     const files = [...last.matchAll(/<file path="([^"]+)"/g)].map((m) => m[1]);
@@ -70,6 +71,40 @@ export class MockProvider implements AIProvider {
       'Validate the change with your test suite.',
     ];
     return lines.join('\n') + '\n';
+  }
+
+  /** Agent protocol: search → read the first hit → final answer with a new-file diff. */
+  private agentTurn(req: ModelRequest): string {
+    const outputs = req.messages.filter((m) => m.role === 'user' && m.content.startsWith('<untrusted_tool_output'));
+    const last = req.messages[req.messages.length - 1]?.content ?? '';
+    const tool = (o: object) => '```devforge-tool\n' + JSON.stringify(o) + '\n```\n';
+    if (!/Tool budget used up/.test(last)) {
+      if (outputs.length === 0) {
+        const request = /Developer request:\n([\s\S]*)$/.exec(req.messages[0]?.content ?? '')?.[1] ?? '';
+        const word = request.split(/[^A-Za-z0-9_]+/).filter((w) => w.length >= 4).sort((a, b) => b.length - a.length)[0] ?? 'export';
+        return tool({ tool: 'search', query: word });
+      }
+      if (outputs.length === 1) {
+        const hit = /^([^\s:]+):\d+: /m.exec(outputs[0]!.content)?.[1];
+        return hit ? tool({ tool: 'read_file', path: hit }) : tool({ tool: 'list_files' });
+      }
+    }
+    const read = [...req.messages.map((m) => m.content).join('\n').matchAll(/<file path="([^"]+)" lines=/g)].map((m) => m[1]);
+    return [
+      `Mock agent answer after ${outputs.length} tool call(s).`,
+      read.length ? `I read: ${[...new Set(read)].join(', ')}.` : 'I did not read any file.',
+      '',
+      'Proposed change:',
+      '',
+      '```diff',
+      '--- /dev/null',
+      '+++ b/DEVFORGE_AGENT_NOTES.md',
+      '@@ -0,0 +1,2 @@',
+      '+# Agent notes',
+      '+Proposed by the mock agent.',
+      '```',
+      '',
+    ].join('\n');
   }
 
   async *stream(req: ModelRequest): AsyncIterable<StreamEvent> {

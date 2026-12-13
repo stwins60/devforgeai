@@ -7,7 +7,7 @@ import { DevForgeError } from '../errors.js';
 
 /* ------------------------------------------------------------------ types */
 
-export type SessionKind = 'ask' | 'chat' | 'explain' | 'review' | 'verify';
+export type SessionKind = 'ask' | 'chat' | 'explain' | 'review' | 'verify' | 'agent' | 'adr' | 'incident';
 
 export interface SessionMessage {
   role: 'user' | 'assistant';

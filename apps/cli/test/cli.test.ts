@@ -333,3 +333,25 @@ test('assess and simulate: list, start, no AI help while active, submit records 
   assert.equal(JSON.parse(run('--json', 'assess', '--abandon').stdout).abandoned, 'sec-escape-html');
   assert.notEqual(run('assess', '--submit').code, 0, 'nothing in progress');
 });
+
+test('agent proposes; apply needs approval (or user-level allow); undo restores', () => {
+  const { run, root, home } = setup();
+  const r = run('--provider', 'mock', '-m', 'production', '--json', 'agent', 'make login faster');
+  assert.equal(r.code, 0, r.stderr);
+  const out = JSON.parse(r.stdout) as { toolCalls: number; patches: string[]; apply: { applied: boolean; reason: string }; sessionId: string };
+  assert.equal(out.toolCalls, 2);
+  assert.deepEqual(out.patches, ['DEVFORGE_AGENT_NOTES.md']);
+  assert.deepEqual(out.apply, { applied: false, reason: 'non_interactive_unapproved' });
+  assert.ok(!existsSync(join(root, 'DEVFORGE_AGENT_NOTES.md')));
+  assert.equal(run('apply').code, 5, 'non-interactive apply is denied');
+
+  writeFileSync(join(home, 'config.yaml'), 'version: 1\npermissions:\n  file_write: allow\n');
+  const applied = run('--json', 'apply', '--session', out.sessionId);
+  assert.equal(applied.code, 0, applied.stderr);
+  assert.equal(JSON.parse(applied.stdout).applied, true);
+  assert.ok(existsSync(join(root, 'DEVFORGE_AGENT_NOTES.md')));
+  assert.equal((JSON.parse(run('--json', 'undo', '--list').stdout) as unknown[]).length, 1);
+  assert.equal(run('undo').code, 0);
+  assert.ok(!existsSync(join(root, 'DEVFORGE_AGENT_NOTES.md')));
+  assert.notEqual(run('undo').code, 0, 'nothing left to undo');
+});

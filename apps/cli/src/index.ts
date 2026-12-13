@@ -13,6 +13,7 @@ import { registerDashboardCommands } from './commands/dashboard.js';
 import { registerAccountCommands } from './commands/account.js';
 import { registerDataCommands } from './commands/data.js';
 import { registerAssessCommands } from './commands/assess.js';
+import { registerAgentCommands } from './commands/agent.js';
 import { c, isInteractive, type GlobalOptions } from './ui.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -48,6 +49,7 @@ registerDashboardCommands(program, opts);
 registerAccountCommands(program, opts);
 registerDataCommands(program, opts);
 registerAssessCommands(program, opts);
+registerAgentCommands(program, opts);
 
 program
   .command('version')

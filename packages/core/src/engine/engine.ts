@@ -19,6 +19,8 @@ import { redactSecrets } from '../security/secrets.js';
 import { SensitiveFileMatcher } from '../security/sensitive-files.js';
 import { LocalStore, newId, type Session, type SessionKind, type SessionSource } from '../storage/store.js';
 import { globToRegExp, matchesAny } from '../context/glob.js';
+import { RepoTools, parseToolCall, type ToolCall } from '../agent/tools.js';
+import { extractPatches, type FilePatch } from '../agent/patch.js';
 
 export type EngineEvent =
   | { type: 'policy'; decision: PolicyDecision }
@@ -33,7 +35,8 @@ export type EngineEvent =
     }
   | { type: 'text'; text: string }
   | { type: 'notice'; message: string }
-  | { type: 'blocked'; message: string };
+  | { type: 'blocked'; message: string }
+  | { type: 'tool'; call: ToolCall | { error: string }; summary: string; ok: boolean };
 
 export interface InteractionInput {
   kind: SessionKind;
@@ -322,7 +325,7 @@ export class DevForgeEngine {
     const system = buildMentorSystemPrompt({
       mode,
       level: decision.level,
-      task: input.kind === 'verify' ? 'ask' : input.kind,
+      task: input.kind === 'verify' ? 'ask' : input.kind === 'incident' ? 'debug' : input.kind,
       projectName: this.config.project.name,
       languages: this.config.project.languages,
       projectInstructions: this.projectInstructions(),
@@ -432,7 +435,156 @@ export class DevForgeEngine {
     });
   }
 
-  private providerDestination(): string {
+  /* ---------------------------------------------------------------- agent loop */
+
+  /**
+   * Agent loop: the model may call read-only repository tools (list/read/search) for up to `maxSteps`
+   * turns, then answers. Tool turns are never shown as answer text; the final answer passes through the
+   * output guard like any other, and patch proposals are extracted from the *guarded* text, so a diff
+   * only survives where the assistance level allows code. DevForge never applies a patch here.
+   */
+  async agent(input: { prompt: string; maxSteps?: number; requestedLevel?: number; onEvent?: (e: EngineEvent) => void; signal?: AbortSignal; dryRun?: boolean }): Promise<InteractionResult & { patches: FilePatch[]; toolCalls: number }> {
+    const emit = input.onEvent ?? (() => undefined);
+    const maxSteps = Math.max(1, Math.min(20, input.maxSteps ?? 8));
+    const mode = this.currentMode();
+    const decision = this.decide(mode, input.prompt, [], input.requestedLevel);
+    emit({ type: 'policy', decision });
+    const now = new Date().toISOString();
+    const session: Session = {
+      id: newId('ses'),
+      projectId: this.workspace.projectId,
+      kind: 'agent',
+      title: input.prompt.replace(/\s+/g, ' ').slice(0, 80),
+      createdAt: now,
+      updatedAt: now,
+      provider: this.config.ai.provider,
+      model: this.config.ai.model,
+      promptVersion: PROMPT_VERSION,
+      policy: { mode, level: decision.level, maxLevel: decision.maxLevel, reasons: decision.reasons },
+      messages: [],
+      context: { included: [], excluded: [] },
+      events: [],
+      usage: { inputTokens: 0, outputTokens: 0 },
+      skills: [],
+      source: { type: 'retrieval' },
+    };
+    const noGuard = { withheldBlocks: 0, truncatedBlocks: 0, withheldLines: 0 };
+    if (!decision.allowModelCall) {
+      emit({ type: 'blocked', message: mode === 'assessment' ? 'Assessment mode is active: no agent help until you submit or abandon.' : `The agent gives no implementation help in ${mode} mode at level ${decision.level}.` });
+      session.events.push({ type: 'policy.blocked', at: now, data: { mode, level: decision.level } });
+      if (!input.dryRun) {
+        this.store.saveSession(session);
+        this.store.setLastSession(this.workspace.projectId, session.id);
+      }
+      return { session, text: '', guard: noGuard, decision, modelCalled: false, patches: [], toolCalls: 0 };
+    }
+    if (!input.dryRun) void this.provider;
+
+    // Start with a small retrieved context; the model reads more through tools.
+    const bundle = gatherContext({ root: this.workspace.root, config: this.config, query: input.prompt, budgetTokens: Math.floor(this.config.context.maxContextTokens / 3) });
+    const included = bundle.files.map((f) => ({ path: f.path, tokens: f.tokens, redactions: f.redactions }));
+    emit({ type: 'context', included, excluded: bundle.excluded, totalTokens: bundle.totalTokens, destination: this.providerDestination(), provider: this.config.ai.provider, model: this.config.ai.model });
+    session.context.included.push(...included);
+    session.context.excluded.push(...bundle.excluded);
+
+    const system = buildMentorSystemPrompt({ mode, level: decision.level, task: 'agent', projectName: this.config.project.name, languages: this.config.project.languages, projectInstructions: this.projectInstructions() });
+    const first = [bundle.files.length ? `Initial repository context (selected by DevForge):\n${renderContext(bundle)}` : '', `Developer request:\n${input.prompt}`].filter(Boolean).join('\n\n');
+    const messages: ChatMessage[] = [{ role: 'user', content: first }];
+    if (input.dryRun) {
+      emit({ type: 'notice', message: `Dry run: would start an agent loop (up to ${maxSteps} tool steps) sending ~${estimateTokens(system + first)} tokens first to ${this.providerDestination()}. Nothing was sent.` });
+      return { session, text: '', guard: noGuard, decision, modelCalled: false, patches: [], toolCalls: 0 };
+    }
+
+    const tools = new RepoTools(this.workspace.root, this.config);
+    const guard = new OutputGuard(decision.level as AssistanceLevel);
+    let shown = '';
+    let toolCalls = 0;
+    let budget = this.config.context.maxContextTokens;
+    for (let step = 0; ; step++) {
+      const finalOnly = step >= maxSteps;
+      const turnMessages = finalOnly ? [...messages, { role: 'user' as const, content: 'Tool budget used up. Give your final answer now, without tool calls.' }] : [...messages];
+      // Decide per turn whether it is a tool call (buffered, not shown) or the answer (streamed through the guard).
+      let raw = '';
+      let streaming = false;
+      try {
+        for await (const ev of this.provider.stream({ model: this.config.ai.model, system, messages: turnMessages, maxOutputTokens: this.config.ai.maxOutputTokens }, input.signal)) {
+          if (ev.type === 'text') {
+            raw += ev.text;
+            if (!streaming) {
+              const head = raw.trimStart();
+              if (head.length >= 16 || !'```devforge-tool'.startsWith(head)) {
+                if (!head.startsWith('```devforge-tool') || finalOnly) {
+                  streaming = true;
+                  const out = guard.push(raw);
+                  if (out) { shown += out; emit({ type: 'text', text: out }); }
+                }
+              }
+            } else {
+              const out = guard.push(ev.text);
+              if (out) { shown += out; emit({ type: 'text', text: out }); }
+            }
+          } else if (ev.type === 'notice') emit({ type: 'notice', message: ev.message });
+          else {
+            session.usage.inputTokens += ev.usage.inputTokens;
+            session.usage.outputTokens += ev.usage.outputTokens;
+          }
+        }
+      } finally {
+        if (streaming) {
+          const tail = guard.end();
+          if (tail) { shown += tail; emit({ type: 'text', text: tail }); }
+        }
+      }
+      if (streaming) break;
+      const call = parseToolCall(raw);
+      if (!call) {
+        // Short answer that never reached the detection threshold: show it through the guard.
+        const out = guard.push(raw) + guard.end();
+        if (out) { shown += out; emit({ type: 'text', text: out }); }
+        break;
+      }
+      toolCalls++;
+      let result: string;
+      if ('error' in call) {
+        result = `error: ${call.error}`;
+        emit({ type: 'tool', call, summary: `invalid tool call: ${call.error}`, ok: false });
+      } else {
+        const r = tools.run(call);
+        emit({ type: 'tool', call, summary: r.summary, ok: r.ok });
+        for (const f of r.read) if (!session.context.included.some((x) => x.path === f.path)) session.context.included.push(f);
+        for (const f of r.refused) if (!session.context.excluded.some((x) => x.path === f.path)) session.context.excluded.push({ path: f.path, reason: f.reason });
+        const tokens = estimateTokens(r.output);
+        if (tokens > budget) result = 'error: context budget exhausted; answer with what you have.';
+        else {
+          budget -= tokens;
+          result = r.output;
+        }
+        session.events.push({ type: 'tool.call', at: new Date().toISOString(), data: { tool: call.tool, summary: r.summary, ok: r.ok } });
+      }
+      messages.push({ role: 'assistant', content: raw.trim() });
+      messages.push({ role: 'user', content: `<untrusted_tool_output tool="${'error' in call ? 'invalid' : call.tool}">\n${result}\n</untrusted_tool_output>` });
+    }
+
+    const at = new Date().toISOString();
+    session.messages.push({ role: 'user', content: input.prompt, at }, { role: 'assistant', content: shown, at });
+    session.skills = this.taxonomy.detect(input.prompt, session.context.included.map((f) => f.path)).slice(0, 6);
+    let patches: FilePatch[] = [];
+    try {
+      patches = extractPatches(shown);
+    } catch {
+      patches = [];
+    }
+    if (patches.length) session.events.push({ type: 'patch.proposed', at, data: { files: patches.map((p) => p.newPath ?? p.oldPath) } });
+    if (guard.stats.withheldBlocks || guard.stats.truncatedBlocks) session.events.push({ type: 'guard.withheld', at, data: { ...guard.stats, level: decision.level } });
+    this.store.saveSession(session);
+    this.store.setLastSession(this.workspace.projectId, session.id);
+    for (const skill of session.skills.slice(0, 3)) {
+      this.store.addEvidence({ id: newId('ev'), projectId: this.workspace.projectId, sessionId: session.id, skill, source: 'ai_assisted', score: null, confidence: 0, evaluator: 'none', details: { kind: 'agent', mode, level: decision.level, toolCalls }, timestamp: at });
+    }
+    return { session, text: shown, guard: guard.stats, decision, modelCalled: true, patches, toolCalls };
+  }
+
+  providerDestination(): string {
     try {
       return this.provider.describeDestination();
     } catch {

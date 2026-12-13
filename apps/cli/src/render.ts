@@ -74,6 +74,9 @@ export function eventHandler(o: GlobalOptions): { onEvent: (e: EngineEvent) => v
         case 'blocked':
           info(c.yellow(e.message));
           break;
+        case 'tool':
+          info(c.dim(`  ${e.ok ? '→' : '✗'} ${e.summary}`));
+          break;
       }
     },
     finish: () => {

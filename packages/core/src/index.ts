@@ -30,3 +30,5 @@ export * from './git/git.js';
 export * from './engine/engine.js';
 export * from './assessment/bank.js';
 export * from './assessment/assess.js';
+export * from './agent/tools.js';
+export * from './agent/patch.js';

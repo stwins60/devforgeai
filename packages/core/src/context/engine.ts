@@ -35,9 +35,9 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
-const ALWAYS_SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', '.next', 'target', 'vendor', '.venv', 'venv', '__pycache__', '.terraform']);
+export const ALWAYS_SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', '.next', 'target', 'vendor', '.venv', 'venv', '__pycache__', '.terraform']);
 
-function walk(root: string, limit = 20000): string[] {
+export function walk(root: string, limit = 20000): string[] {
   const out: string[] = [];
   const stack = [root];
   while (stack.length && out.length < limit) {
@@ -61,7 +61,7 @@ function walk(root: string, limit = 20000): string[] {
   return out;
 }
 
-function readIgnoreFile(root: string): string[] {
+export function readIgnoreFile(root: string): string[] {
   const p = join(root, IGNORE_FILE);
   if (!existsSync(p)) return [];
   return readFileSync(p, 'utf8')
@@ -70,7 +70,7 @@ function readIgnoreFile(root: string): string[] {
     .filter((l) => l && !l.startsWith('#') && !l.startsWith('!'));
 }
 
-function looksBinary(buf: Buffer): boolean {
+export function looksBinary(buf: Buffer): boolean {
   const n = Math.min(buf.length, 8000);
   for (let i = 0; i < n; i++) if (buf[i] === 0) return true;
   return false;

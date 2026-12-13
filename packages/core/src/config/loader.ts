@@ -105,6 +105,12 @@ export function resolveConfig(
         void _k;
         project.ai = rest;
       }
+      // A repository may make writes stricter, never automatic: patches are model output shaped by
+      // repository content, so unattended application must be the developer's own choice.
+      if (project.permissions?.file_write === 'allow') {
+        warnings.push('Ignored permissions.file_write: allow in project config (only user-level config may skip patch approval).');
+        delete project.permissions.file_write;
+      }
       if (project.data !== undefined) {
         warnings.push('Ignored data.* in project config (retention is a personal setting; set it in ~/.devforge/config.yaml).');
         delete project.data;
