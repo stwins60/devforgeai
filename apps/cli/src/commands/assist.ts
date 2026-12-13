@@ -3,6 +3,14 @@ import { Command } from 'commander';
 import {
   DevForgeError,
   MODE_PROFILES,
+  SEVERITIES,
+  ciReview,
+  failsThreshold,
+  toMarkdown,
+  toSarif,
+  type DiffTarget,
+  type Finding,
+  type Severity,
   isMode,
   type DevForgeEngine,
   type InteractionResult,
@@ -10,6 +18,7 @@ import {
 } from '@devforge/core';
 import { makeEngine } from '../engine.js';
 import { retentionNudge } from './learn.js';
+import { CLI_VERSION } from '../version.js';
 import { eventHandler, footer, resultJson } from '../render.js';
 import { c, info, isInteractive, parseLevel, parseLines, printJson, type GlobalOptions } from '../ui.js';
 
@@ -90,11 +99,15 @@ export function registerAssistCommands(program: Command, opts: Opts): void {
     .option('--staged', 'review staged changes only')
     .option('--branch <base>', 'review this branch against <base> (merge-base diff)')
     .option('-a, --assistance <level>', 'assistance level 0-6 (lower = guidance, higher = proposed fixes)')
-    .action(async (cmd: { staged?: boolean; branch?: string; assistance?: string }) => {
+    .option('--ci', 'structured review for CI: findings only, printed in --format, exit 1 at --fail-on')
+    .option('--format <format>', 'with --ci: sarif | json | markdown', 'markdown')
+    .option('--fail-on <severity>', 'with --ci: critical | high | medium | low | info | none', 'high')
+    .action(async (cmd: { staged?: boolean; branch?: string; assistance?: string; ci?: boolean; format: string; failOn: string }) => {
       const o = opts();
       if (cmd.staged && cmd.branch) throw new DevForgeError('usage', 'Use either --staged or --branch, not both.');
-      const engine = makeEngine(o);
+      const engine = makeEngine({ ...o, json: o.json || cmd.ci });
       const target = cmd.branch ? ({ kind: 'branch', base: cmd.branch } as const) : cmd.staged ? ({ kind: 'staged' } as const) : ({ kind: 'working' } as const);
+      if (cmd.ci) return ciReviewCommand(o, engine, target, cmd.format, cmd.failOn);
       const material = engine.diffMaterial(target);
       if (material.empty) {
         if (o.json) return printJson({ reviewed: false, reason: 'no reviewable changes', excluded: material.excluded });
@@ -202,4 +215,20 @@ export async function chatLoop(o: GlobalOptions, resumeId?: string): Promise<voi
   }
   rl.close();
   if (session) info(c.dim(`Saved session ${session.id}. Run \`devforge verify --session ${session.id}\` to check your understanding.`));
+}
+
+async function ciReviewCommand(o: GlobalOptions, engine: DevForgeEngine, target: DiffTarget, format: string, failOn: string): Promise<void> {
+  if (!['sarif', 'json', 'markdown'].includes(format)) throw new DevForgeError('usage', '--format must be sarif, json or markdown.');
+  if (failOn !== 'none' && !(SEVERITIES as readonly string[]).includes(failOn)) throw new DevForgeError('usage', `--fail-on must be one of ${SEVERITIES.join(', ')} or none.`);
+  if (engine.currentMode() === 'assessment') throw new DevForgeError('policy_blocked', 'Assessment mode is active: no AI review until the assessment ends.');
+  const material = engine.diffMaterial(target);
+  const meta = { version: CLI_VERSION, provider: engine.config.ai.provider, model: engine.config.ai.model };
+  const result = material.empty
+    ? { summary: 'No reviewable changes.', findings: [] as Finding[], dropped: 0 }
+    : await ciReview(engine.provider, engine.config.ai.model, `${material.label}\n${material.content}`, material.included.map((f) => f.path));
+  if (format === 'sarif') printJson(toSarif(result.findings, meta));
+  else if (format === 'json') printJson({ ...meta, summary: result.summary, findings: result.findings, droppedOutsideDiff: result.dropped, reviewed: material.included.map((f) => f.path), excluded: material.excluded });
+  else process.stdout.write(toMarkdown(result.summary, result.findings, meta));
+  if (!o.json) info(c.dim(`${result.findings.length} finding(s)${result.dropped ? `, ${result.dropped} about files outside the diff dropped` : ''} · fail-on ${failOn}`));
+  if (failsThreshold(result.findings, failOn as Severity | 'none')) process.exitCode = 1;
 }

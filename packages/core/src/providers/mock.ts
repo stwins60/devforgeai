@@ -48,6 +48,26 @@ export class MockProvider implements AIProvider {
       });
     }
     if (/as an agent that can inspect the repository/.test(req.system)) return this.agentTurn(req);
+    if (req.jsonOutput && /Report code review findings as JSON only/.test(req.system)) {
+      const file = /^diff --git a\/(.+?) b\//m.exec(last)?.[1] ?? 'unknown';
+      return JSON.stringify({
+        summary: 'Mock review of the diff.',
+        findings: [
+          { severity: 'medium', file, line: 1, title: 'Input is not validated', detail: 'Validate the input before use.', confidence: 'potential' },
+          { severity: 'high', file: 'not/in/the/diff.ts', line: 3, title: 'Hallucinated file', detail: '', confidence: 'potential' },
+        ],
+      });
+    }
+    if (req.jsonOutput && /Report code review findings as JSON only/.test(req.system)) {
+      const file = /^diff --git a\/(.+?) b\//m.exec(last)?.[1] ?? 'unknown';
+      return JSON.stringify({
+        summary: 'Mock review of the diff.',
+        findings: [
+          { severity: 'medium', file, line: 1, title: 'Input is not validated', detail: 'Validate the input before use.', confidence: 'potential' },
+          { severity: 'high', file: 'not/in/the/diff.ts', line: 3, title: 'Hallucinated file', detail: '', confidence: 'potential' },
+        ],
+      });
+    }
     if (/Task: inline code completion/.test(req.system)) return 'return true; // mock completion\nconsole.log(1);\nconsole.log(2);\nconsole.log(3);\nconsole.log(4);';
     const levelMatch = /Level (\d) —/.exec(req.system);
     const level = levelMatch ? Number(levelMatch[1]) : 6;

@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
 import { Command, CommanderError } from 'commander';
 import { DevForgeError, ExitCode, PROMPT_VERSION } from '@devforge/core';
 import { registerAssistCommands, chatLoop } from './commands/assist.js';
@@ -16,9 +13,9 @@ import { registerAssessCommands } from './commands/assess.js';
 import { registerAgentCommands } from './commands/agent.js';
 import { registerMcpCommands } from './commands/mcp.js';
 import { c, isInteractive, type GlobalOptions } from './ui.js';
+import { CLI_VERSION } from './version.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const VERSION = (JSON.parse(readFileSync(join(here, '..', '..', 'package.json'), 'utf8')) as { version: string }).version;
+const VERSION = CLI_VERSION;
 
 const program = new Command();
 program

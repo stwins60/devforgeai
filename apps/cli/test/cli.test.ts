@@ -389,3 +389,24 @@ test('mcp: initialize, list tools, policy-guarded ask, sensitive files refused, 
   assert.equal(out.find((m) => m.id === null)!.error!.code, -32700);
   assert.equal(out.length, 7, 'no reply to notifications');
 });
+
+test('review --ci: SARIF/JSON/Markdown, findings outside the diff dropped, --fail-on sets the exit code', () => {
+  const { run, root } = setup();
+  writeFileSync(join(root, 'src', 'auth.ts'), 'export function login(user: string) { return eval(user); }\n');
+  const json = run('--provider', 'mock', 'review', '--ci', '--format', 'json', '--fail-on', 'high');
+  assert.equal(json.code, 0, json.stderr);
+  const j = JSON.parse(json.stdout) as { findings: { file: string; severity: string }[]; droppedOutsideDiff: number };
+  assert.deepEqual(j.findings.map((f) => [f.file, f.severity]), [['src/auth.ts', 'medium']]);
+  assert.equal(j.droppedOutsideDiff, 1);
+  const sarif = run('--provider', 'mock', 'review', '--ci', '--format', 'sarif', '--fail-on', 'medium');
+  assert.equal(sarif.code, 1, 'medium finding fails at --fail-on medium');
+  const s = JSON.parse(sarif.stdout) as { version: string; runs: { results: { level: string; locations: { physicalLocation: { artifactLocation: { uri: string } } }[] }[] }[] };
+  assert.equal(s.version, '2.1.0');
+  assert.equal(s.runs[0]!.results[0]!.level, 'warning');
+  assert.equal(s.runs[0]!.results[0]!.locations[0]!.physicalLocation.artifactLocation.uri, 'src/auth.ts');
+  const md = run('--provider', 'mock', 'review', '--ci', '--fail-on', 'none');
+  assert.equal(md.code, 0);
+  assert.match(md.stdout, /### DevForge AI review/);
+  assert.match(md.stdout, /\| 🟡 medium \| `src\/auth.ts:1` \|/);
+  assert.equal(run('--provider', 'mock', 'review', '--ci', '--format', 'xml').code, 2);
+});
