@@ -105,8 +105,10 @@ export class DevForgeEngine {
     return this.providerInstance;
   }
 
-  /** Mode precedence: --mode flag / DEVFORGE_MODE → `devforge mode` state for this project → config default. */
+  /** Mode precedence: active assessment → --mode flag / DEVFORGE_MODE → `devforge mode` state for this project → config default. */
   currentMode(): Mode {
+    // An active assessment holds the project in assessment mode, whatever flags or config say.
+    if (this.store.getState().assessments?.[this.workspace.projectId]) return 'assessment';
     if (this.overrides.mode || this.env.DEVFORGE_MODE) return this.config.assistance.defaultMode;
     const stored = this.store.getState().modeByProject[this.workspace.projectId];
     if (stored && !this.config.orgPolicy.forbidden_modes?.includes(stored)) return stored;
@@ -233,7 +235,8 @@ export class DevForgeEngine {
 
   async interact(input: InteractionInput): Promise<InteractionResult> {
     const emit = input.onEvent ?? (() => undefined);
-    const mode = input.session?.policy.mode ?? this.currentMode();
+    const assessing = Boolean(this.store.getState().assessments?.[this.workspace.projectId]);
+    const mode = assessing ? 'assessment' : input.session?.policy.mode ?? this.currentMode();
     const filesForSkills = [...(input.files ?? []), ...(input.material?.included.map((f) => f.path) ?? [])];
     let decision = this.decide(mode, input.prompt, filesForSkills, input.requestedLevel, input.requestedLevel === undefined ? input.session?.policy.level : undefined);
 

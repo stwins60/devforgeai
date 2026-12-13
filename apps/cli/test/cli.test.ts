@@ -305,3 +305,31 @@ test('refresh: lists due skills, nudges once, records refresh evidence, snoozes 
   assert.equal(JSON.parse(run('--json', 'refresh', 'git', '--snooze', '3').stdout).snoozed[0], 'git');
   assert.equal(JSON.parse(run('--json', 'refresh', '--off').stdout).prompts, 'off');
 });
+
+test('assess and simulate: list, start, no AI help while active, submit records evidence, abandon', () => {
+  const { run } = setup();
+  const listed = JSON.parse(run('--json', 'assess').stdout) as { tasks: { id: string; kind: string }[] };
+  assert.ok(listed.tasks.some((t) => t.id === 'js-rate-limiter'));
+  const sims = JSON.parse(run('--json', 'simulate').stdout) as { tasks: { kind: string }[] };
+  assert.ok(sims.tasks.length >= 2 && sims.tasks.every((t) => t.kind === 'debugging'));
+
+  const started = JSON.parse(run('--json', 'simulate', 'debug-cart-total').stdout) as { started: { dir: string } };
+  assert.ok(existsSync(join(started.started.dir, 'TASK.md')));
+  const blocked = run('--provider', 'mock', '-m', 'production', 'ask', 'fix the cart total bug');
+  assert.equal(blocked.code, 6, 'assessment mode blocks solution help');
+  assert.equal(run('assess', 'javascript').code !== 0, true, 'one task at a time');
+
+  writeFileSync(join(started.started.dir, 'cart.mjs'), 'export function total(items, d = 0) { let p = 0; for (const i of items) p += Math.round(i.price * 100) * i.qty; return Math.round(p * (1 - d / 100)) / 100; }\n');
+  const sub = run('--json', 'assess', '--submit');
+  assert.equal(sub.code, 0, sub.stderr);
+  const res = JSON.parse(sub.stdout) as { score: number; skill: string };
+  assert.equal(res.score, 1);
+  assert.equal(res.skill, 'debugging');
+  const skills = JSON.parse(run('--json', 'skills').stdout) as { profiles: { skill: string; qualifyingEvidence: number }[] };
+  assert.equal(skills.profiles.find((p) => p.skill === 'debugging')!.qualifyingEvidence, 1);
+  assert.equal(run('--provider', 'mock', 'ask', 'fix it').code, 0, 'help is back after submitting');
+
+  assert.equal(run('--json', 'assess', 'security').code, 0);
+  assert.equal(JSON.parse(run('--json', 'assess', '--abandon').stdout).abandoned, 'sec-escape-html');
+  assert.notEqual(run('assess', '--submit').code, 0, 'nothing in progress');
+});

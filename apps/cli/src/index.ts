@@ -12,6 +12,7 @@ import { registerToolCommands } from './commands/tools.js';
 import { registerDashboardCommands } from './commands/dashboard.js';
 import { registerAccountCommands } from './commands/account.js';
 import { registerDataCommands } from './commands/data.js';
+import { registerAssessCommands } from './commands/assess.js';
 import { c, isInteractive, type GlobalOptions } from './ui.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,7 @@ registerSessionCommands(program, opts);
 registerDashboardCommands(program, opts);
 registerAccountCommands(program, opts);
 registerDataCommands(program, opts);
+registerAssessCommands(program, opts);
 
 program
   .command('version')

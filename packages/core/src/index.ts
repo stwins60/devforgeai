@@ -28,3 +28,5 @@ export * from './competency/retention.js';
 export * from './prompts/mentor.js';
 export * from './git/git.js';
 export * from './engine/engine.js';
+export * from './assessment/bank.js';
+export * from './assessment/assess.js';

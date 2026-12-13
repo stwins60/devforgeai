@@ -54,6 +54,9 @@ const SECRET_ENV = /(_KEY|_TOKEN|_SECRET|_PASSWORD|_PASSWD|_CREDENTIALS?)$|^AWS_
 export function scrubEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(env)) if (!SECRET_ENV.test(k)) out[k] = v;
+  // A parent `node --test` sets this; inherited, it makes a child test run report to the parent
+  // instead of printing its own results.
+  delete out.NODE_TEST_CONTEXT;
   return out;
 }
 
