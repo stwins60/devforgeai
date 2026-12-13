@@ -278,7 +278,8 @@ test('refresh: lists due skills, nudges once, records refresh evidence, snoozes 
   const { createHash } = await import('node:crypto');
   const { realpathSync } = await import('node:fs');
   const { run, root, home } = setup();
-  const pid = createHash('sha256').update(realpathSync(root)).digest('hex').slice(0, 16);
+  // The CLI's root comes from git (long names on Windows); realpathSync.native matches it, plain realpathSync keeps 8.3 short names.
+  const pid = createHash('sha256').update(realpathSync.native(root)).digest('hex').slice(0, 16);
   mkdirSync(join(home, 'projects', pid), { recursive: true });
   const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
   const ev = (id: string) => JSON.stringify({ id, projectId: pid, skill: 'git', source: 'verification', score: 0.7, confidence: 0.6, evaluator: 'deterministic', timestamp: old });

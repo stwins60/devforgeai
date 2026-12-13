@@ -17,7 +17,8 @@ import {
   type InteractionResult,
   type Session,
 } from '@devforge/core';
-import { isAbsolute, relative, sep } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type { ToWebview } from './protocol.js';
 
 /** What the controller needs from the editor. Implemented with the VS Code API in extension.ts, with fakes in tests. */
@@ -343,8 +344,25 @@ function shortPath(p: string): string {
   return p.split(/[\\/]/).slice(-2).join('/');
 }
 
+/**
+ * Real path of `p` (symlinks such as macOS /var → /private/var resolved, Windows 8.3 short names expanded),
+ * so editor paths compare correctly with the workspace root, which is a real path. A file that doesn't
+ * exist yet is resolved through its directory.
+ */
+function canonical(p: string): string {
+  try {
+    return realpathSync.native(p);
+  } catch {
+    try {
+      return join(realpathSync.native(dirname(p)), basename(p));
+    } catch {
+      return p;
+    }
+  }
+}
+
 function relativeInside(root: string, abs: string): string | undefined {
-  const rel = relative(root, abs);
+  const rel = relative(canonical(root), canonical(abs));
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) return undefined;
   return rel.split(sep).join('/');
 }
