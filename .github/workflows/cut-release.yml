@@ -1,0 +1,67 @@
+name: cut-release
+
+# Actions → cut-release → Run workflow (from main). Bumps the version (scripts/bump-version.mjs), rolls
+# CHANGELOG [Unreleased] into it, runs the tests, pushes the release commit and tag to main, then runs the
+# release workflow for that tag. (A tag pushed with the workflow token does not trigger other workflows,
+# so the release is called directly instead.) If branch protection blocks pushes to main from Actions,
+# bump locally with `node scripts/bump-version.mjs patch` and push the tag yourself instead.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: Exact version instead (e.g. 0.2.0); leave empty to use the bump
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Bump version and roll the changelog
+        id: bump
+        run: |
+          v=$(node scripts/bump-version.mjs "$SPEC")
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$v"
+        env:
+          SPEC: ${{ inputs.version || inputs.bump }}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Commit, tag and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release $TAG"
+          git tag -a "$TAG" -m "DevForge AI $TAG"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"
+        env:
+          TAG: ${{ steps.bump.outputs.tag }}
+
+  release:
+    needs: tag
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    secrets: inherit

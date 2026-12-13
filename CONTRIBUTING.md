@@ -53,21 +53,36 @@ npm run pack:cli                                     # build + pack
 npm install -g ./release/devforge-ai-<version>.tgz       # try it like a user would
 ```
 
-- **Without npm:** push a tag `v<version>`. Without the `NPM_TOKEN` secret, the release workflow skips npm and still creates a GitHub Release with the package attached. Users then install with:
+### Cutting a release
+
+1. Describe the changes under `## [Unreleased]` in `CHANGELOG.md` (the release refuses an empty section).
+2. **Actions → cut-release → Run workflow** on `main`, choosing `patch`, `minor` or `major` (or an exact version).
+
+`cut-release` runs `scripts/bump-version.mjs`. The script sets the version in `apps/cli`, the VS Code extension, the lockfile, the platform's install snippet and the install URLs in the docs, and moves `[Unreleased]` under the new version. The workflow then runs the tests, pushes a `Release vX.Y.Z` commit and tag to `main`, and calls `release.yml`. That workflow tests again, packs and smoke-installs the CLI, and creates a GitHub Release with the tarball, the `.vsix` and the changelog section as notes. It then publishes to npm (with provenance) and to the VS Code Marketplace when those are configured. Steps that are already done are skipped, so a failed run can be re-run.
+
+If branch protection stops Actions from pushing to `main`, do the same locally:
+
+```bash
+node scripts/bump-version.mjs patch        # prints the new version
+git commit -am "Release v<version>" && git tag v<version> && git push origin main v<version>
+```
+
+Pushing a `v*` tag runs `release.yml` on its own.
+
+### npm publishing
+
+- **First publish** creates the package and has to come from a maintainer's machine:
+  ```bash
+  npm login
+  npm run pack:cli
+  npm publish ./release/devforge-ai-<version>.tgz --access public
+  ```
+- **Then, from CI.** Preferred: trusted publishing, which needs no stored secret. On npmjs.com go to `devforge-ai` → Settings → Trusted publisher → GitHub Actions and enter repository `stwins60/devforgeai` and workflow `release.yml`. Then set the repository **variable** `NPM_TRUSTED_PUBLISHING` to `true` (Settings → Secrets and variables → Actions → Variables). The alternative is a repository **secret** `NPM_TOKEN`: a granular token with publish rights for `devforge-ai` only.
+- With neither configured, npm publishing is skipped and users install from the GitHub Release:
   ```bash
   npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.1.3/devforge-ai-0.1.3.tgz
   ```
-- **First npm publish** (creates the package, from your machine):
-  ```bash
-  npm login
-  npm publish ./release/devforge-ai-<version>.tgz --access public
-  ```
-- **After that:**
-  1. Bump `version` in `apps/cli/package.json`.
-  2. Update `CHANGELOG.md`.
-  3. Push a tag `v<version>`.
-
-  `.github/workflows/release.yml` then tests, packs, smoke-installs, publishes with npm provenance (repository secret `NPM_TOKEN`, a granular token limited to `devforge-ai`) and creates a GitHub Release with the tarball.
+- The VS Code extension goes to the Marketplace only when the `VSCE_PAT` secret is set (publisher `devforge`).
 
 ## Reporting bugs and ideas
 

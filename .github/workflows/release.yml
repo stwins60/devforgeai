@@ -1,29 +1,47 @@
 name: release
 
-# Push a tag like v0.1.1 (matching apps/cli/package.json "version") to publish `devforge-ai` to npm
-# and attach the package and the VS Code extension (.vsix) to a GitHub Release. The extension is published
-# to the Visual Studio Marketplace only if the VSCE_PAT secret is set. npm publishing runs only if the repository secret NPM_TOKEN
-# is set (npmjs.com → Access Tokens → Granular, publish rights for devforge-ai only). Without it you still
-# get the GitHub Release, installable with:
-#   npm install -g https://github.com/stwins60/devforgeai/releases/download/<tag>/devforge-ai-<version>.tgz
+# Publishes a release from a version tag. Two ways in:
+#   • Actions → cut-release → Run workflow: bumps the version, tags it and calls this workflow (recommended).
+#   • Push a tag like v0.1.4 yourself (it must match apps/cli/package.json "version").
+#
+# What it does: test → pack `devforge-ai` → smoke-test the tarball → GitHub Release (tarball + .vsix, notes
+# from CHANGELOG.md) → npm publish → VS Code Marketplace publish. Every publish step skips what is already
+# published, so a failed run can simply be re-run.
+#
+# npm authentication, in order of preference (see CONTRIBUTING.md → Releasing):
+#   1. Trusted publishing (no secret stored): on npmjs.com → devforge-ai → Settings → Trusted publisher →
+#      GitHub Actions, repository stwins60/devforgeai, workflow release.yml; then set the repository
+#      variable NPM_TRUSTED_PUBLISHING=true. npm only offers this for a package that already exists.
+#   2. The repository secret NPM_TOKEN (granular token, publish rights for devforge-ai only).
+# With neither, npm publishing is skipped and the GitHub Release is still created.
 on:
   push:
     tags: ['v*']
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to release, e.g. v0.1.4
+        required: true
+        type: string
 
 permissions:
   contents: write # create the GitHub Release
-  id-token: write # npm provenance (links the package to this workflow run)
+  id-token: write # npm trusted publishing and provenance (links the package to this workflow run)
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     env:
-      # Only a true/false flag job-wide; the token itself is given to the publish step alone, so
+      TAG: ${{ inputs.tag || github.ref_name }}
+      # Only true/false flags job-wide; the token itself is given to the publish step alone, so
       # dependency install scripts (npm ci) never see it.
       HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
+      NPM_TRUSTED: ${{ vars.NPM_TRUSTED_PUBLISHING == 'true' }}
       HAS_VSCE_PAT: ${{ secrets.VSCE_PAT != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -33,10 +51,11 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm test
-      - name: Check tag matches the CLI version
+      - name: Check the tag matches the CLI version
         run: |
           v=$(node -p "require('./apps/cli/package.json').version")
-          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME != apps/cli version v$v"; exit 1; }
+          [ "v$v" = "$TAG" ] || { echo "::error::tag $TAG != apps/cli version v$v"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
       - name: Pack
         id: pack
         run: echo "tgz=$(node scripts/pack-cli.mjs)" >> "$GITHUB_OUTPUT"
@@ -48,21 +67,46 @@ jobs:
       - name: Package the VS Code extension
         id: vsix
         run: echo "vsix=$(npm run -s package -w devforge-vscode)" >> "$GITHUB_OUTPUT"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          {
+            echo
+            echo "Install: \`npm install -g devforge-ai@$VERSION\` (once published to npm) or"
+            echo "\`npm install -g https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "${{ steps.pack.outputs.tgz }}")\`"
+          } >> "$RUNNER_TEMP/notes.md"
       - name: GitHub Release
         run: |
-          gh release create "$GITHUB_REF_NAME" "${{ steps.pack.outputs.tgz }}" "${{ steps.vsix.outputs.vsix }}" \
-            --title "DevForge AI $GITHUB_REF_NAME" \
-            --notes "See CHANGELOG.md. Install with: npm install -g https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "${{ steps.pack.outputs.tgz }}")"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${{ steps.pack.outputs.tgz }}" "${{ steps.vsix.outputs.vsix }}" --clobber
+          else
+            gh release create "$TAG" "${{ steps.pack.outputs.tgz }}" "${{ steps.vsix.outputs.vsix }}" \
+              --verify-tag --title "DevForge AI $TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Publish to npm (only if the NPM_TOKEN secret is set)
-        if: env.HAS_NPM_TOKEN == 'true'
-        run: npm publish "${{ steps.pack.outputs.tgz }}" --access public --provenance
+      - name: Publish to npm
+        if: env.NPM_TRUSTED == 'true' || env.HAS_NPM_TOKEN == 'true'
+        run: |
+          if [ -n "$(npm view "devforge-ai@$VERSION" version 2>/dev/null)" ]; then
+            echo "devforge-ai@$VERSION is already on npm; skipping."
+            exit 0
+          fi
+          # Trusted publishing (OIDC) needs npm >= 11.5.1; Node 22 ships npm 10.
+          npm install -g npm@11
+          npm publish "${{ steps.pack.outputs.tgz }}" --access public --provenance
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ env.NPM_TRUSTED != 'true' && secrets.NPM_TOKEN || '' }}
+      - name: npm publishing not configured
+        if: env.NPM_TRUSTED != 'true' && env.HAS_NPM_TOKEN != 'true'
+        run: echo "::notice::Skipped npm publish. Set the repository variable NPM_TRUSTED_PUBLISHING=true (after configuring the trusted publisher on npmjs.com) or the NPM_TOKEN secret."
       - name: Publish the VS Code extension (only if the VSCE_PAT secret is set)
         # Marketplace publisher "devforge" must exist and the PAT must have Marketplace (Manage) scope.
         if: env.HAS_VSCE_PAT == 'true'
-        run: npx --yes @vscode/vsce@4.1.1 publish --packagePath "${{ steps.vsix.outputs.vsix }}"
+        run: npx --yes @vscode/vsce@4.1.1 publish --packagePath "${{ steps.vsix.outputs.vsix }}" --skip-duplicate
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
