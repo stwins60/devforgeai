@@ -256,7 +256,7 @@ export class MentorController {
     this.abort = new AbortController();
     this.host.post({ type: 'busy', busy: true });
     try {
-      const questions = await generateQuestions(engine.provider, engine.config.ai.model, source, 2, this.abort.signal);
+      const questions = await generateQuestions(engine.provider, engine.config.ai.model, source, 2, this.abort.signal, engine.taxonomy.ids());
       const results = [];
       const at = new Date().toISOString();
       const vs: Session = {
@@ -322,7 +322,7 @@ export class MentorController {
 
   async skillsSummary(): Promise<string> {
     const engine = await this.engine();
-    return buildProfiles(engine.store.allEvidence())
+    return buildProfiles(engine.store.allEvidence(), new Date(), engine.taxonomy)
       .map((p) => `${p.name}: ${p.proficiency === 'not_assessed' ? 'not assessed' : p.insufficientEvidence ? `insufficient evidence (early signal: ${p.proficiency})` : p.proficiency}`)
       .join('\n');
   }

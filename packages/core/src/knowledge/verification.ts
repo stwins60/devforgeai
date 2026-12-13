@@ -61,8 +61,9 @@ export async function generateQuestions(
   session: Session,
   count = 2,
   signal?: AbortSignal,
+  knownSkills: readonly string[] = SKILLS.map((s) => s.id),
 ): Promise<VerificationQuestion[]> {
-  const skillIds = SKILLS.map((s) => s.id).join(', ');
+  const skillIds = knownSkills.join(', ');
   const prompt = `Create ${count} knowledge verification question(s) about the session below.
 Return JSON: {"questions":[{"question": string, "type": "short_answer"|"code_explanation"|"scenario"|"debugging"|"architecture", "skill": one of [${skillIds}], "rubric": [2-5 key points a good answer covers], "key_terms": [2-6 words/phrases a good answer would likely use]}]}
 
@@ -76,7 +77,7 @@ ${summariseSession(session)}
   );
   const parsed = QuestionSetSchema.safeParse(extractJson(res.text));
   if (!parsed.success) throw new DevForgeError('provider_error', 'Model returned questions in an unexpected shape.');
-  const known = new Set(SKILLS.map((s) => s.id));
+  const known = new Set(knownSkills);
   return parsed.data.questions.slice(0, count).map((q) => ({
     ...q,
     skill: known.has(q.skill) ? q.skill : session.skills[0] ?? 'debugging',

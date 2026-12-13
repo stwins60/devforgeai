@@ -9,7 +9,7 @@ import type { ResolvedConfig } from '../config/schema.js';
 import { gatherContext, estimateTokens, renderContext, type ContextBundle } from '../context/engine.js';
 import { resolveWorkspace, safeResolve, type Workspace } from '../context/workspace.js';
 import { buildProfiles } from '../competency/profile.js';
-import { detectSkills } from '../competency/taxonomy.js';
+import { loadTaxonomy, type SkillTaxonomy } from '../competency/taxonomy.js';
 import { DevForgeError } from '../errors.js';
 import { gitDiff, type DiffTarget } from '../git/git.js';
 import { buildMentorSystemPrompt, PROMPT_VERSION } from '../prompts/mentor.js';
@@ -80,6 +80,8 @@ export class DevForgeEngine {
   readonly workspace: Workspace;
   readonly config: ResolvedConfig;
   readonly store: LocalStore;
+  /** Built-in skills plus user/repo skills.yaml. */
+  readonly taxonomy: SkillTaxonomy;
   private readonly overrides: ConfigOverrides;
   private readonly env: NodeJS.ProcessEnv;
   private providerInstance?: AIProvider;
@@ -89,6 +91,8 @@ export class DevForgeEngine {
     this.overrides = opts.overrides ?? {};
     this.workspace = resolveWorkspace(opts.cwd);
     this.config = resolveConfig(this.workspace.root, this.overrides, this.env);
+    this.taxonomy = loadTaxonomy(this.workspace.root, this.env);
+    this.config.warnings.push(...this.taxonomy.warnings);
     this.store = opts.store ?? new LocalStore();
     this.providerInstance = opts.provider;
     this.store.registerProject({ id: this.workspace.projectId, root: this.workspace.root, name: this.config.project.name });
@@ -126,10 +130,10 @@ export class DevForgeEngine {
   }
 
   decide(mode: Mode, text: string, files: string[], requestedLevel?: number, sessionLevel?: number): PolicyDecision {
-    const skills = detectSkills(text, files);
+    const skills = this.taxonomy.detect(text, files);
     let demonstrated: PolicyInput['demonstratedProficiency'];
     if (skills[0]) {
-      const p = buildProfiles(this.store.allEvidence()).find((x) => x.skill === skills[0]);
+      const p = buildProfiles(this.store.allEvidence(), new Date(), this.taxonomy).find((x) => x.skill === skills[0]);
       if (p && !p.insufficientEvidence) demonstrated = p.proficiency;
     }
     return decideAssistance({
@@ -307,7 +311,7 @@ export class DevForgeEngine {
     for (const f of included) if (!session.context.included.some((x) => x.path === f.path)) session.context.included.push(f);
     for (const f of excluded) if (!session.context.excluded.some((x) => x.path === f.path)) session.context.excluded.push(f);
 
-    const skills = detectSkills(input.prompt, included.map((f) => f.path));
+    const skills = this.taxonomy.detect(input.prompt, included.map((f) => f.path));
     session.skills = [...new Set([...session.skills, ...skills])].slice(0, 6);
 
     const system = buildMentorSystemPrompt({

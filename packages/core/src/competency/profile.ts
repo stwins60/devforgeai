@@ -1,5 +1,5 @@
 import type { Evidence } from '../storage/store.js';
-import { SKILLS, skillById } from './taxonomy.js';
+import { SkillTaxonomy } from './taxonomy.js';
 
 export type Proficiency = 'not_assessed' | 'foundational' | 'developing' | 'proficient' | 'advanced' | 'expert';
 
@@ -34,7 +34,7 @@ export function band(score: number): Exclude<Proficiency, 'not_assessed'> {
  * Derive per-skill profiles from evidence. Only `independent` and `verification` evidence with a score
  * moves proficiency. AI-assisted activity is reported but never raises or lowers the estimate.
  */
-export function buildProfiles(evidence: readonly Evidence[], now: Date = new Date()): SkillProfile[] {
+export function buildProfiles(evidence: readonly Evidence[], now: Date = new Date(), taxonomy: SkillTaxonomy = new SkillTaxonomy()): SkillProfile[] {
   const bySkill = new Map<string, Evidence[]>();
   for (const e of evidence) {
     const list = bySkill.get(e.skill) ?? [];
@@ -45,7 +45,7 @@ export function buildProfiles(evidence: readonly Evidence[], now: Date = new Dat
   for (const [skill, items] of bySkill) {
     const qualifying = items.filter((e) => (e.source === 'independent' || e.source === 'verification') && typeof e.score === 'number');
     const assisted = items.filter((e) => e.source === 'ai_assisted').length;
-    const name = skillById(skill)?.name ?? skill;
+    const name = taxonomy.byId(skill)?.name ?? skill;
     if (qualifying.length === 0) {
       out.push({
         skill,
@@ -97,6 +97,6 @@ export function buildProfiles(evidence: readonly Evidence[], now: Date = new Dat
         (assisted ? ` ${assisted} AI-assisted session(s) are activity only and do not change this estimate.` : ''),
     });
   }
-  const order = new Map(SKILLS.map((s, i) => [s.id, i]));
+  const order = new Map(taxonomy.skills.map((s, i) => [s.id, i]));
   return out.sort((a, b) => (b.qualifyingEvidence - a.qualifyingEvidence) || ((order.get(a.skill) ?? 99) - (order.get(b.skill) ?? 99)));
 }

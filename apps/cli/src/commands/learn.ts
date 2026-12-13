@@ -3,7 +3,10 @@ import { Command } from 'commander';
 import {
   DevForgeError,
   PROMPT_VERSION,
+  SKILL_CATEGORIES,
   buildProfiles,
+  inferRepoSkills,
+  listRepoFiles,
   generateQuestions,
   gradeAnswer,
   newId,
@@ -42,7 +45,7 @@ export function registerLearnCommands(program: Command, opts: Opts): void {
       }
 
       if (!o.json) info(c.dim(`Generating ${count} question(s) about session ${source.id} (“${source.title}”)…`));
-      const questions = await generateQuestions(engine.provider, engine.config.ai.model, source, count);
+      const questions = await generateQuestions(engine.provider, engine.config.ai.model, source, count, undefined, engine.taxonomy.ids());
       const graded: GradedAnswer[] = [];
       for (const [i, q] of questions.entries()) {
         let answer: string;
@@ -116,13 +119,35 @@ export function registerLearnCommands(program: Command, opts: Opts): void {
   program
     .command('skills')
     .description('Show your evidence-based competency profile (local, private)')
-    .action(() => {
+    .option('--taxonomy', 'list the skill taxonomy (built-in plus skills.yaml)')
+    .option('--infer', 'show which skills this repository exercises, and why')
+    .action((cmd: { taxonomy?: boolean; infer?: boolean }) => {
       const o = opts();
       const engine = makeEngine(o);
-      const profiles = buildProfiles(engine.store.allEvidence());
+      if (cmd.taxonomy) {
+        const skills = engine.taxonomy.skills;
+        if (o.json) return printJson({ skills });
+        for (const cat of SKILL_CATEGORIES) {
+          const inCat = skills.filter((s) => s.category === cat);
+          if (!inCat.length) continue;
+          info(c.bold(cat));
+          for (const s of inCat) info(`  ${s.id.padEnd(16)} ${s.name}${s.parent ? c.dim(` (part of ${s.parent})`) : ''}${s.source !== 'built-in' ? c.cyan(` · ${s.source}`) : ''}`);
+        }
+        info(c.dim('\nAdd your own in ~/.devforge/skills.yaml or .devforge/skills.yaml (see docs/product/SKILLS.md).'));
+        return;
+      }
+      if (cmd.infer) {
+        const inferred = inferRepoSkills(engine.workspace.root, listRepoFiles(engine.workspace.root) ?? [], engine.taxonomy);
+        if (o.json) return printJson({ root: engine.workspace.root, skills: inferred });
+        if (!inferred.length) return info('No recognisable skills in this repository yet.');
+        info(c.bold('Skills this repository exercises') + c.dim('  (inferred from files and manifests; not evidence of proficiency)'));
+        for (const s of inferred) info(`  ${(engine.taxonomy.byId(s.skill)?.name ?? s.skill).padEnd(28)} ${c.dim(s.reasons.join('; '))}`);
+        return;
+      }
+      const profiles = buildProfiles(engine.store.allEvidence(), new Date(), engine.taxonomy);
       if (o.json) return printJson({ profiles });
       if (!profiles.length) {
-        info('No competency evidence yet. Evidence comes from `devforge verify` (and, later, assessments).');
+        info('No competency evidence yet. Evidence comes from `devforge verify` and `devforge assess`.');
         return;
       }
       info(c.bold('Competency profile') + c.dim('  (only verification/independent results move proficiency; AI-assisted work is activity)'));
