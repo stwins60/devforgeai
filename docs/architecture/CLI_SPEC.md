@@ -29,10 +29,22 @@ There is intentionally **no `--yes`**. Pre-approval must be explicit in `permiss
 | `devforge chat [--mode m]` | ✅ | Readline REPL; same pipeline per turn; `/mode <m>`, `/hint [n]`, `/level <n>`, `/new`, `/exit` |
 | `devforge hint [--level N]` | ✅ | Escalate the last session by one level (or to N), within ceilings |
 | `devforge explain <file> [--lines a-b]` | ✅ | Explain a file inside the repo; sensitive/outside-repo paths refused |
-| `devforge review [--staged] [--branch <base>]` | ✅ | Review working tree (default), staged, or `base...HEAD` diff |
+| `devforge review [--staged] [--branch <base>] [--ci --format sarif\|json\|markdown --fail-on <severity\|none>]` | ✅ | Review the working tree (default), staged changes, or the `base...HEAD` diff. `--ci` prints only structured findings: SARIF 2.1.0, JSON or Markdown (the default). Findings in files outside the diff are dropped. Exits 1 when a finding reaches `--fail-on` (default `high`). See `docs/integrations/GITHUB.md` |
 | `devforge test [-- <command…>]` | ✅ | Run detected or given validation command through the permission engine |
 | `devforge verify [--session id] [--answers-file f]` | ✅ | Contextual knowledge verification for a session; records evidence |
-| `devforge skills` | ✅ | Competency profile with band, confidence, evidence count, derivation |
+| `devforge skills [--taxonomy] [--infer]` | ✅ | Competency profile with band, confidence, evidence count and derivation. `--taxonomy` lists the built-in skills plus `~/.devforge/skills.yaml` and `.devforge/skills.yaml`. `--infer` shows which skills the repository exercises, and why (see `docs/product/SKILLS.md`) |
+| `devforge refresh [skill] [-n 1-3] [--answers-file f] [--snooze days] [--off\|--on]` | ✅ | Knowledge retention: list skills due for a refresh, or take a short refresh quiz for one. After a session, a dismissible "refresh due" prompt can appear (at most once every 20 h; `--off` disables it) |
+| `devforge assess [target] [--submit\|--abandon]` | ✅ | Independent assessment: a task solved without AI help and scored only by its tests. Built-in tasks run in `~/.devforge/assessments/<id>/`; repositories can add tasks in `.devforge/assessments/*.yaml`. While an assessment is active, every request is forced into `assessment` mode (see `docs/product/ASSESSMENTS.md`) |
+| `devforge simulate [target] [--submit\|--abandon]` | ✅ | Debugging simulator: fix a simulated incident locally without AI help, scored by tests |
+| `devforge agent <task> [--max-steps 1-20] [--no-apply] [-a level]` | ✅ | Agent loop. The model uses read-only tools (`list_files`, `read_file`, `search`, with the same exclusions as context), then answers. A proposed unified-diff patch can be applied under the `file_write` permission |
+| `devforge apply [-s session]` | ✅ | Apply the patch proposed in an agent session. Files are snapshotted to a checkpoint first; the patch is refused for paths outside the repo, `.git/`, `.devforge/`, sensitive files and symlink escapes |
+| `devforge undo [checkpoint] [--list] [--force]` | ✅ | Restore the files changed by the last applied patch, or by a given checkpoint. Refused when the files changed after the patch, unless `--force` |
+| `devforge adr <decision> [--write]` | ✅ | Architect mode: draft an ADR grounded in the repository. `--write` saves it as the next `docs/adr/NNNN-<title>.md`, with approval and a checkpoint |
+| `devforge incident <symptoms>` | ✅ | Incident mode: restore service safely first (evidence → hypotheses → safe mitigation → verification) |
+| `devforge postmortem [-s session] [--write]` | ✅ | Blameless postmortem from an incident session. `--write` saves it as `docs/postmortems/YYYY-MM-DD-<title>.md` |
+| `devforge data export [-o file]` | ✅ | Export local sessions, evidence, audit log and state as JSON. Credentials and config are excluded; the file is created with mode 0600 and never overwrites an existing file |
+| `devforge data purge --older-than <days> [--project] \| --project \| --all [--confirm]` | ✅ | Delete local history. Config and credentials are kept. Non-interactive use needs `--confirm`; interactive use asks you to type `purge`. Automatic pruning: `data.session_retention_days` in the user config |
+| `devforge mcp` | ✅ | Model Context Protocol server on stdio, with tools for policy, context, ask, explain, review and competency, all under the assistance policy. It has no command, write or verification tools (see `docs/architecture/MCP.md`) |
 | `devforge history [--limit n]` | ✅ | Recent sessions for this project |
 | `devforge session list\|show <id>\|delete <id>` | ✅ | Manage local sessions |
 | `devforge context "<query>"` | ✅ | Preview the exact context that would be sent (included, excluded+reason, redactions, tokens) |
@@ -43,10 +55,10 @@ There is intentionally **no `--yes`**. Pre-approval must be explicit in `permiss
 | `devforge dashboard [--port n] [--no-open]` | ✅ | Local web dashboard on 127.0.0.1 with a per-run token (URL fragment); `--json` prints `{url}`; runs until Ctrl+C |
 | `devforge login [--url u] [--force]` | ✅ | Connect to a DevForge web account via device login (RFC 8628): prints a code, opens the browser, waits for approval. URL: `--url` › `DEVFORGE_PLATFORM_URL` › previous login › `http://localhost:3000`; https required except localhost. Token saved to `~/.devforge/credentials.json` (0600) |
 | `devforge logout` | ✅ | Revoke this CLI's token on the platform and delete the local credentials |
-| `devforge sync [--include-transcripts] [--no-settings]` | ✅ | Upload projects (id + name only), sessions (metadata; message text only with `--include-transcripts`) and evidence. Then apply the provider/model saved on the web Settings page to the user config, re-validated locally (hosted presets only; endpoint only for Azure on an https Azure hostname). Global `--dry-run` shows counts and what would change. JSON: `settings: null \| {status: none\|unavailable\|unchanged\|applied\|would_apply\|rejected, provider, model, baseUrl?, previous?, reason?}` |
+| `devforge sync [--include-transcripts] [--no-settings]` | ✅ | Upload projects (id + name only), sessions (metadata; message text only with `--include-transcripts`) and evidence. Then apply the provider/model saved on the web Settings page to the user config, re-validated locally (hosted presets only; endpoint only for Azure on an https Azure hostname). If you belong to an organisation on the platform, sync also downloads its policy, validates it again locally and saves it as `~/.devforge/org-policy.synced.yaml`. That file is merged with any local `org-policy.yaml`, strictest value wins, so it can only tighten. It is removed once you leave the organisation. Global `--dry-run` shows counts and what would change. JSON: `settings: null \| {status: none\|unavailable\|unchanged\|applied\|would_apply\|rejected, provider, model, baseUrl?, previous?, reason?}`; `org: {status: none\|unavailable\|unchanged\|applied\|would_apply\|rejected\|removed\|would_remove, org?, path?, reason?}` |
 | `devforge doctor` | ✅ | Environment checks: Node version, git, repo, config validity, provider key presence |
 | `devforge version` | ✅ | Version info |
-| `fix`, `plan`, `build`, `architect`, `learn`, `challenge`, `assess`, `model`, `permissions`, `mcp`, `update` | 🗓 | Not registered until implemented (no placeholders) |
+| `fix`, `plan`, `build`, `learn`, `challenge`, `model`, `permissions`, `update` | 🗓 | Not registered until implemented (no placeholders) |
 
 ## Exit codes
 

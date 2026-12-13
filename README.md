@@ -55,9 +55,9 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 
 | Surface | What it does | Where |
 |---|---|---|
-| **CLI** (`devforge`) | Ask, hint, explain, review diffs, run tests through a permission system, verify understanding, see your skills | [`apps/cli`](apps/cli) |
-| **VS Code extension** | Mentor sidebar, explain/review selection, explain the error under the cursor, hints, diff-preview-then-apply | [`apps/vscode-extension`](apps/vscode-extension) |
-| **Web platform** | Landing page, sign up / log in / log out, CLI device login, synced dashboard | [`apps/platform`](apps/platform) |
+| **CLI** (`devforge`) | Ask, hint, explain, review diffs (also as SARIF for CI), run tests through a permission system, verify understanding, see your skills, take hands-off assessments, refresh fading skills, run an agent that proposes patches (with checkpoints and undo), draft ADRs and postmortems, serve MCP | [`apps/cli`](apps/cli) |
+| **VS Code extension** | Mentor sidebar, explain/review selection, explain the error under the cursor, hints, diff-preview-then-apply, opt-in inline completions (level 5+) | [`apps/vscode-extension`](apps/vscode-extension) |
+| **Web platform** | Landing page, sign up / log in / log out, CLI device login, synced dashboard, organisations (shared policy, opt-in anonymous insights) | [`apps/platform`](apps/platform) |
 | **Local dashboard** | Zero-dependency, token-protected view of `~/.devforge` on 127.0.0.1 | [`apps/web`](apps/web) |
 | **Core engine** | Shared by everything above: policy, output guard, context engine, secret redaction, providers, tool execution, storage, verification, competency | [`packages/core`](packages/core) |
 
@@ -65,12 +65,12 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 
 **Alpha (v0.1).** It's usable and has tests, but it's young. What is and isn't verified:
 
-- ✅ **142 automated tests pass** (CI: Linux, macOS and Windows × Node 20/22):
-  - core: 78
-  - CLI: 18
-  - VS Code extension: 16 (the bundled extension, run against a fake VS Code API)
+- ✅ **184 automated tests pass** (latest run: Linux, Node 22; CI covers Linux, macOS and Windows × Node 20/22):
+  - core: 104
+  - CLI: 32
+  - VS Code extension: 17 (the bundled extension, run against a fake VS Code API)
   - local dashboard: 16
-  - web platform end-to-end against PostgreSQL: 14, including the real CLI `login → sync → logout` and Settings applied by `sync`
+  - web platform end-to-end against PostgreSQL: 15, including the real CLI `login → sync → logout`, Settings applied by `sync`, and organisations
 - ✅ The Anthropic provider is tested against a local stub of its streaming format. The OpenAI, Azure, Groq and Gemini presets are tested against stubs too: endpoints, auth headers, token parameter and model listing. None has been called live.
 - ⚠️ **No evaluation against a live model has been done yet.** The quality of real mentor answers is unmeasured.
 - ⚠️ The VS Code extension installs into a real VS Code server, but it hasn't been used in a real VS Code window.
@@ -198,6 +198,12 @@ devforge skills -v                       # your profile, with how each estimate 
 devforge chat                            # interactive: /mode /hint /level /new /exit
 devforge context "rate limiting"         # preview exactly which files would be sent (sends nothing)
 devforge history                         # recent sessions
+devforge refresh                         # skills due for a refresh; `devforge refresh <skill>` takes a short quiz
+devforge assess                          # pick a task, solve it without AI, `devforge assess --submit` scores it by tests
+devforge agent "why is the limiter slow?" # read-only repo tools; a proposed patch goes through `devforge apply` / `devforge undo`
+devforge review --ci --format sarif      # CI: structured findings, exit 1 at --fail-on (default high)
+devforge adr "Use Postgres for sessions" # draft an ADR (--write saves the next docs/adr/NNNN-*.md)
+devforge data export -o backup.json      # everything DevForge keeps locally; `data purge` deletes it
 ```
 
 Every command supports `--json` (one JSON document on stdout) and returns predictable exit codes:
@@ -460,7 +466,8 @@ CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm audit`, the type check and t
 | Topic | Document |
 |---|---|
 | Product | [PRD](docs/product/PRD.md) · [MVP scope](docs/product/MVP.md) |
-| Architecture | [System design](docs/architecture/SYSTEM_DESIGN.md) · [Data model](docs/architecture/DATA_MODEL.md) · [CLI spec](docs/architecture/CLI_SPEC.md) |
+| Architecture | [System design](docs/architecture/SYSTEM_DESIGN.md) · [Data model](docs/architecture/DATA_MODEL.md) · [CLI spec](docs/architecture/CLI_SPEC.md) · [MCP](docs/architecture/MCP.md) |
+| Product guides | [Skills](docs/product/SKILLS.md) · [Assessments](docs/product/ASSESSMENTS.md) · [GitHub / CI review](docs/integrations/GITHUB.md) |
 | Decisions | [ADRs 0001–0011](docs/adr) |
 | Security | [Threat model](docs/security/THREAT_MODEL.md) · [Security policy](SECURITY.md) |
 | Engineering | [Testing strategy](docs/development/TESTING_STRATEGY.md) · [Implementation status](docs/development/IMPLEMENTATION_STATUS.md) · [Known limitations](docs/development/KNOWN_LIMITATIONS.md) · [Backlog](docs/development/BACKLOG.md) · [Roadmap](docs/development/ROADMAP.md) |
@@ -470,10 +477,9 @@ CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm audit`, the type check and t
 Next up (see [ROADMAP.md](docs/development/ROADMAP.md)):
 
 - An evaluation suite run against real models: policy compliance, hint quality, grading consistency
-- Assessments and challenges with executable checks, plus scheduled knowledge-retention reviews
-- Web platform: email verification, password reset, MFA/SSO, data export and deletion, organisations with opt-in sharing
-- An MCP server, a GitHub PR-review app, a CI mode, and JetBrains/Neovim clients
-- Published packages (`npm i -g devforge-ai`) with signed releases
+- Web platform: email verification, password reset, MFA/SSO, data export and deletion from the web
+- A GitHub PR-review app, remote sandboxes for assessments, and JetBrains/Neovim clients
+- `devforge-ai` on npm (the release workflow is ready; the first publish is pending)
 
 ## Contributing
 

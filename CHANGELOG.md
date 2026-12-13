@@ -5,10 +5,24 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **Agent loop** (`devforge agent`). The model explores the repo with read-only tools (list, read, search) that use the same exclusions and redaction as context, then answers. It may propose a patch. `devforge apply` applies it under the `file_write` permission after snapshotting the files to a checkpoint; `devforge undo` restores them.
+- **Skills taxonomy.** Skills now have categories and parents. You can add your own in `~/.devforge/skills.yaml` or `.devforge/skills.yaml`. `devforge skills --taxonomy` lists them; `--infer` shows which skills a repository exercises (from dependencies, build files, CI and tests) and why.
+- **Independent assessments** (`devforge assess`) and a **debugging simulator** (`devforge simulate`). You solve tasks without AI help, and they are scored only by tests. While one is active, every request is forced into assessment mode. Repositories can add their own tasks in `.devforge/assessments/*.yaml`.
+- **Knowledge retention** (`devforge refresh`). It lists skills due for a refresh and runs short refresh quizzes. After a session, a "refresh due" prompt can appear, at most once every 20 hours. It can be snoozed or turned off.
+- **Your data:** `devforge data export` and `devforge data purge`, plus optional automatic session pruning (`data.session_retention_days`).
+- **CI review:** `devforge review --ci --format sarif|json|markdown --fail-on <severity>`, with a GitHub Actions recipe that uploads SARIF to code scanning.
+- **MCP server** (`devforge mcp`). It exposes policy, context, ask, explain, review and competency tools to MCP clients, all under the assistance policy. There are no command, write or verification tools.
+- **Architect and incident workflows:** `devforge adr` (numbered ADRs, optionally written), `devforge incident` and `devforge postmortem`.
+- **VS Code:** opt-in inline completions, at assistance level 5 or above only and never in sensitive files. Toggle them with *DevForge: Toggle Inline Completions*.
+- **Organisations on the web platform.** You create or join one with an invite code, and members are owners, admins or members. Admins edit an org policy on the web; `devforge sync` applies it, strictest value wins, so it can only tighten what your machine allows. Admins can see opt-in, anonymous skill aggregates, shown only when at least 3 people contribute.
+- **Terminal:** code blocks and diffs are syntax-highlighted when colour is on.
+- **Releases:** a *cut-release* workflow bumps the version everywhere, rolls this changelog, tags the release and publishes it. npm publishing supports trusted publishing (no stored token) or `NPM_TOKEN`.
 - Windows support, tested in CI (`windows-latest` × Node 20/22). DevForge can now run `npm test` and other `.cmd`/`.bat` programs on Windows. It finds them on PATH only, never in the repo directory, and runs them through a quoted `cmd.exe` wrapper. Arguments containing characters `cmd.exe` would interpret are refused.
 - Cross-platform build and test scripts: no `chmod`, `rm -rf` or shell glob expansion.
 
 ### Security
+- The CLI's platform token is stored in the OS keychain where available: macOS Keychain, Linux Secret Service, or Windows DPAPI. It is passed on stdin, never on the command line, and is read back to verify it was saved; otherwise it falls back to the 0600 file. `DEVFORGE_CREDENTIAL_STORE=auto|keychain|file` controls this. On Windows, `~/.devforge` is restricted to the current user with `icacls`.
+- Project config cannot loosen what the user allows. It cannot set `permissions.file_write: allow` or data retention, and patches can never touch `.git/`, `.devforge/`, `.devforgeignore` or sensitive files.
 - Command risk checks normalise the program name: `curl.exe`, `PowerShell.EXE` and `rm.exe` were classified as moderate instead of high. Windows commands such as `del`, `rd`, `robocopy`, `reg`, `certutil`, `runas` and `mshta` are now covered.
 - Sensitive-file patterns match case-insensitively. On Windows and macOS, `.ENV` or `Secrets/` previously got past `.env` and `secrets/**`.
 - On Windows, user-supplied paths are canonicalised with the native realpath, so 8.3 short names and trailing dots resolve to the real file. Alternate-data-stream paths (`.env::$DATA`) are refused.

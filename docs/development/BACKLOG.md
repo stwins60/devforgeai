@@ -1,7 +1,7 @@
 # DevForge AI — Prioritised Backlog
 
 Ordered. Each item lists the acceptance signal. Items move to IMPLEMENTATION_STATUS when done.
-Last reviewed: 2026-12-12 (v0.1.3).
+Last reviewed: 2026-12-13 (P1 and P2 built; unreleased).
 
 ## Now (finish & harden P0)
 
@@ -11,29 +11,33 @@ Last reviewed: 2026-12-12 (v0.1.3).
 4. **AI eval harness skeleton** (`tests/ai-evaluations`), policy-compliance suite. — Signal: nightly report.
 5. **ESLint + Prettier** config and CI step.
 6. **Web platform account basics**: email verification, password reset, account deletion and synced-data deletion from the UI. — Signal: e2e tests.
-7. **Publish to npm** (`devforge-ai`) once the npm account works; switch the site and README to `npm install -g devforge-ai`. — Signal: release workflow publishes on tag.
+7. **Publish to npm** (`devforge-ai`): the release automation is in place (`cut-release` → `release.yml`, trusted publishing or `NPM_TOKEN`); the first publish must be done by hand to create the package. Then switch the site and README to `npm install -g devforge-ai`. — Signal: `npm view devforge-ai` shows the release.
 
-## Next (P1)
+## Next (follow-ups from P1/P2)
 
-8. Agent loop with read/search tools and patch proposals; checkpoints (`git stash`-free snapshot dir) and `devforge undo`.
-9. Skill taxonomy (`skills.yaml`: language, framework, domain levels) + skill inference from files/questions.
-10. `devforge assess <skill>`: independent tasks with deterministic validators (tests, `terraform validate`, lint).
-11. Retention scheduler + end-of-session reassessment prompt (dismissible, snoozable).
-12. Ink TUI: streaming markdown, syntax highlighting, diff view, approval dialogs, token usage.
-13. OS keychain credential storage for the CLI (keytar alternative without native deps, or platform CLIs); Windows ACLs for `~/.devforge`.
-14. Session retention settings + `devforge data export|purge`.
-15. VS Code extension: exercise in a real VS Code window; inline completions; Marketplace publishing.
-
-## Later (P2)
-
-16. MCP server exposing context/explain/review/verify/competency tools under the policy engine.
-17. GitHub App: PR review comments; CI mode (`devforge review --ci --format sarif`).
-18. Incident & architect modes (ADR generation).
-19. Organisations, policy distribution, aggregate privacy-preserving insights.
-20. Debugging simulator in remote sandboxes.
+8. **VS Code in a real window**: run the extension (including inline completions) in VS Code itself; publish to the Marketplace (needs publisher `devforge` and `VSCE_PAT`).
+9. **Real OS keychain backends**: exercise macOS Keychain, Linux Secret Service and Windows DPAPI on real machines (tests use fake runners).
+10. **GitHub App** posting PR review comments (today: `devforge review --ci` + an Actions recipe that uploads SARIF).
+11. **Remote sandboxes** for assessments and the debugging simulator (today: local temp directories, validators run with normal command policy).
+12. **Full-screen TUI** (Ink or similar), if wanted: the CLI has streaming output with ANSI syntax and diff highlighting, without a new dependency.
+13. **Organisations**: email invites, more than one organisation per user, audit log of policy changes, SSO.
 
 ## Done
 
+- **P1/P2 (2026-12-13, unreleased)**:
+  - Agent loop: read/search tools, patch proposals, checkpoints, `devforge apply` and `devforge undo`.
+  - Skills taxonomy (`skills.yaml`) and repo skill inference.
+  - `devforge assess` and `devforge simulate` with deterministic validators.
+  - Refresh scheduler and nudges (`devforge refresh`, snoozable).
+  - ANSI syntax and diff highlighting in the terminal.
+  - OS keychain credential storage; Windows ACLs on `~/.devforge`.
+  - Session retention and `devforge data export|purge`.
+  - VS Code inline completions (opt-in, level 5+) and a Marketplace publishing step.
+  - MCP server (`devforge mcp`).
+  - `devforge review --ci` (SARIF, JSON, Markdown, `--fail-on`).
+  - `devforge adr`, `devforge incident` and `devforge postmortem`.
+  - Organisations: invite codes, roles, a web-edited org policy synced strictest-wins, and k≥3 aggregate insights.
+  - Release automation (`cut-release`).
 - **CI on macOS + Windows** (path handling, `git`, `0600` semantics). macOS green since v0.1.0; Windows added 2026-12-12 together with Windows command execution (`.cmd` shims), `.exe`-aware risk classification, case-insensitive sensitive files and native path canonicalisation.
 - **VS Code extension MVP**: explain selection, hint, review, mode status bar, verify, diff-preview-then-apply.
 - **Web control plane + opt-in sync**: accounts, CLI device login, metadata-only sync, dashboard, web Settings for provider/model (v0.1.1), Cloudflare Tunnel.

@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 2026-12-10 — milestone: **CLI vertical slice + VS Code extension (Phase 4) + local web dashboard**._
+_Last updated: 2026-12-13 — milestone: **P1 + P2 backlog** (agent loop, assessments, retention, data controls, keychain, MCP, CI review, ADR/incident, organisations, release automation; unreleased)._
 
 Legend: ✅ implemented and covered by automated tests · 🟡 implemented, partially tested or with caveats · ⬜ not started.
 
@@ -31,16 +31,21 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 | Repository context engine | `packages/core/src/context` | ✅ (keyword ranking; no semantic search/symbol index) |
 | Security: secret redaction, sensitive files | `packages/core/src/security` | ✅ (regex-based) |
 | AI provider abstraction | `packages/core/src/providers` | ✅ anthropic / openai / azure / groq / gemini (presets over the OpenAI-compatible adapter) / openai-compatible / mock; `provider list`, `provider models`. Azure, Groq and Gemini were tested against stubs only, not live APIs. |
-| Secure tool execution (shell commands) | `packages/core/src/tools` | ✅ shell only; no file-write tool yet |
+| Secure tool execution (shell commands) | `packages/core/src/tools` | ✅ |
+| Agent loop: read-only repo tools, patch planning/apply, checkpoints, undo | `packages/core/src/agent` | ✅ |
+| Assessments + debugging simulator (deterministic validators) | `packages/core/src/assessment` | ✅ local only (no sandbox) |
+| CI review (SARIF/JSON/Markdown) | `packages/core/src/review` | ✅ |
+| Org policy sync (strictest-wins merge) | `packages/core/src/config/org-policy.ts` | ✅ |
 | Local persistence | `packages/core/src/storage` | ✅ JSON/JSONL (ADR-0003) |
 | Knowledge verification | `packages/core/src/knowledge` | ✅ |
-| Competency profile + refresh-due dates | `packages/core/src/competency` | ✅ aggregation; 🟡 retention is a "refresh suggested" flag only |
+| Competency profile, skills taxonomy + inference, retention scheduler | `packages/core/src/competency` | ✅ |
 | Mentor prompts (versioned) | `packages/core/src/prompts` | ✅ `PROMPT_VERSION` recorded per session |
 | Engine (shared orchestration) | `packages/core/src/engine` | ✅ |
-| CLI | `apps/cli` | ✅ commands listed in CLI_SPEC; plain readline UI (no Ink TUI) |
-| VS Code extension | `apps/vscode-extension` | ✅ mentor sidebar (streaming chat, mode switch, hint, verify), explain selection, review selection/uncommitted/staged, explain error (diagnostics), run validation (modal approval), context preview, keychain API keys, diff-preview-then-apply, status bar; packaged `.vsix` installs in VS Code 1.135 server. ⬜ inline completions |
+| CLI | `apps/cli` | ✅ commands listed in CLI_SPEC; readline UI with ANSI code/diff highlighting; credentials in the OS keychain (🟡 real keychains untested) |
+| MCP server (`devforge mcp`) | `apps/cli/src/commands/mcp.ts` | ✅ stdio |
+| VS Code extension | `apps/vscode-extension` | ✅ mentor sidebar (streaming chat, mode switch, hint, verify), explain selection, review selection/uncommitted/staged, explain error (diagnostics), run validation (modal approval), context preview, keychain API keys, diff-preview-then-apply, status bar; packaged `.vsix` installs in VS Code 1.135 server; 🟡 inline completions (opt-in, fake-`vscode` tests only) |
 | Local web dashboard | `apps/web`, `devforge dashboard` | ✅ overview, competency, sessions (detail + delete), AI usage insights, command audit; 127.0.0.1 + per-run token + Host check + strict CSP; Docker Compose (`docker-compose.yml`) |
-| MCP, cloud API, web control plane (auth/sync/orgs), worker, infra | — | ⬜ (next phases) |
+| Remote sandboxes, worker, billing | — | ⬜ |
 
 ## Web platform (ADR-0011) — added 2026-12-10
 
@@ -50,9 +55,18 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 | CLI device login (`devforge login`), `devforge logout`, `devforge sync` | ✅ |
 | Synced dashboard (totals, competency profile, recent sessions, mode usage, connected CLIs + revoke) | ✅ |
 | Docker Compose: `db` + `platform` (+ `dashboard`) | ✅ |
-| Email verification, password reset, MFA, SSO, orgs | ⬜ |
+| Organisations: invite codes, roles, web-edited policy synced to the CLI, opt-in k≥3 insights (2026-12-13) | ✅ |
+| Email verification, password reset, MFA, SSO | ⬜ |
 
 ## Test results (actually executed)
+
+**2026-12-13** (P1 + P2), Node v22.24.0 / Linux:
+- `npm test`: **169 passed, 0 failed** (core 104, web 16, CLI 32, VS Code 17).
+- `npm run typecheck`: clean.
+- Platform end-to-end against a throwaway `docker compose -p devforge-test up db platform` stack (fresh build, includes migration `003_orgs.sql`): **15 passed, 0 failed**. The new test covers organisations: CSRF, one org per user, invite codes, role checks, policy validation, `/api/v1/org`, the k≥3 insight threshold including opt-out, removing members, leaving and deleting.
+- Not run: CI on macOS/Windows for these commits (not pushed yet), real OS keychains, VS Code inline completions in a real window, the `cut-release`/`release` workflows.
+
+Earlier results:
 
 `npm test` on Node v22.24.0 / Linux, 2026-12-12 — **128 passed, 0 failed** (core 78, web 16, CLI 18, VS Code 16); core also passes on Node v18.19.1. On 2026-12-11, a fresh clone on Node v18.19.1 and v22.24.0 gave 114. (Earlier reports said 116: running `node --test <dir>` also counted two helper modules, `helpers.js` and `fake-vscode.cjs`, as passing test files. Test scripts now list `*.test.*` files explicitly, which also fixes Node 22, where directory arguments are no longer accepted.)
 
@@ -70,4 +84,4 @@ Not covered by automated tests: the extension running inside a real VS Code wind
 
 ## Next milestone
 
-Try the extension in a real VS Code window and fix what that shows; then the highest-value core items from [BACKLOG.md](BACKLOG.md): agentic file-edit tool with diff preview + checkpoints (needed for Production-mode "apply approved patches"), and a live provider evaluation run.
+Push and let CI (Linux, macOS, Windows) run the P1/P2 work; first npm publish, then cut v0.2.0 with the release workflow; try the extension in a real VS Code window; a live provider evaluation run. See [BACKLOG.md](BACKLOG.md).
