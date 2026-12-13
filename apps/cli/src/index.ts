@@ -12,6 +12,7 @@ import { registerDataCommands } from './commands/data.js';
 import { registerAssessCommands } from './commands/assess.js';
 import { registerAgentCommands } from './commands/agent.js';
 import { registerMcpCommands } from './commands/mcp.js';
+import { registerDocCommands } from './commands/docs.js';
 import { c, isInteractive, type GlobalOptions } from './ui.js';
 import { CLI_VERSION } from './version.js';
 
@@ -49,6 +50,7 @@ registerDataCommands(program, opts);
 registerAssessCommands(program, opts);
 registerAgentCommands(program, opts);
 registerMcpCommands(program, opts, VERSION);
+registerDocCommands(program, opts);
 
 program
   .command('version')

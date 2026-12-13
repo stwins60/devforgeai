@@ -8,7 +8,7 @@ import { restrictDirToUser } from '../security/acl.js';
 
 /* ------------------------------------------------------------------ types */
 
-export type SessionKind = 'ask' | 'chat' | 'explain' | 'review' | 'verify' | 'agent' | 'adr' | 'incident';
+export type SessionKind = 'ask' | 'chat' | 'explain' | 'review' | 'verify' | 'agent' | 'adr' | 'incident' | 'postmortem';
 
 export interface SessionMessage {
   role: 'user' | 'assistant';

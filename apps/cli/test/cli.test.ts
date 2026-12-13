@@ -410,3 +410,24 @@ test('review --ci: SARIF/JSON/Markdown, findings outside the diff dropped, --fai
   assert.match(md.stdout, /\| 🟡 medium \| `src\/auth.ts:1` \|/);
   assert.equal(run('--provider', 'mock', 'review', '--ci', '--format', 'xml').code, 2);
 });
+
+test('adr, incident and postmortem: right modes, numbered files written only when allowed', () => {
+  const { run, root, home } = setup();
+  const draft = JSON.parse(run('--provider', 'mock', '--json', 'adr', 'Use Postgres for sessions', '--write').stdout) as { mode: string; file: { written: boolean; reason: string } };
+  assert.equal(draft.mode, 'architect');
+  assert.deepEqual([draft.file.written, draft.file.reason], [false, 'non_interactive_unapproved']);
+  writeFileSync(join(home, 'config.yaml'), 'version: 1\npermissions:\n  file_write: allow\n');
+  mkdirSync(join(root, 'docs', 'adr'), { recursive: true });
+  writeFileSync(join(root, 'docs', 'adr', '0007-old.md'), '# old\n');
+  const w = JSON.parse(run('--provider', 'mock', '--json', 'adr', 'Use Postgres for sessions!', '--write').stdout) as { file: { written: boolean; path: string } };
+  assert.deepEqual([w.file.written, w.file.path], [true, 'docs/adr/0008-use-postgres-for-sessions.md']);
+  assert.ok(existsSync(join(root, w.file.path)));
+
+  const inc = JSON.parse(run('--provider', 'mock', '--json', 'incident', 'API returns 502 since the deploy').stdout) as { mode: string; sessionId: string };
+  assert.equal(inc.mode, 'incident');
+  const pm = JSON.parse(run('--provider', 'mock', '--json', 'postmortem', '--write').stdout) as { file: { written: boolean; path: string } };
+  assert.equal(pm.file.written, true);
+  assert.match(pm.file.path, /^docs\/postmortems\/\d{4}-\d{2}-\d{2}-api-returns-502-since-the-deploy\.md$/);
+  assert.equal(run('undo').code, 0, 'the written postmortem can be undone');
+  assert.ok(!existsSync(join(root, pm.file.path)));
+});
