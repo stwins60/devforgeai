@@ -355,3 +355,37 @@ test('agent proposes; apply needs approval (or user-level allow); undo restores'
   assert.ok(!existsSync(join(root, 'DEVFORGE_AGENT_NOTES.md')));
   assert.notEqual(run('undo').code, 0, 'nothing left to undo');
 });
+
+test('mcp: initialize, list tools, policy-guarded ask, sensitive files refused, unknown method', () => {
+  const { root, home } = setup();
+  const msgs = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'devforge_ask', arguments: { question: 'how does auth login work?' } } },
+    { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'devforge_explain', arguments: { path: '.env' } } },
+    { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'devforge_policy', arguments: {} } },
+    { jsonrpc: '2.0', id: 6, method: 'resources/list' },
+  ];
+  const r = spawnSync(process.execPath, [BIN, '--provider', 'mock', '-m', 'learning', 'mcp'], {
+    cwd: root,
+    encoding: 'utf8',
+    input: msgs.map((m) => JSON.stringify(m)).join('\n') + '\nnot json\n',
+    env: cliEnv(home, { NO_COLOR: '1' }),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const out = r.stdout.trim().split('\n').map((l) => JSON.parse(l) as { id: number | null; result?: Record<string, unknown>; error?: { code: number } });
+  const byId = (id: number) => out.find((m) => m.id === id)!;
+  assert.equal((byId(1).result!.serverInfo as { name: string }).name, 'devforge');
+  const names = (byId(2).result!.tools as { name: string }[]).map((t) => t.name);
+  assert.deepEqual(names.sort(), ['devforge_ask', 'devforge_competency', 'devforge_context', 'devforge_explain', 'devforge_policy', 'devforge_review']);
+  const ask = (byId(3).result!.content as { text: string }[])[0]!.text;
+  assert.match(ask, /mode learning · level 2/);
+  assert.ok(!ask.includes('complete implementation'), 'output guard applies over MCP');
+  assert.equal(byId(4).result!.isError, true);
+  assert.match((byId(4).result!.content as { text: string }[])[0]!.text, /sensitive/);
+  assert.match((byId(5).result!.content as { text: string }[])[0]!.text, /"mode": "learning"/);
+  assert.equal(byId(6).error!.code, -32601);
+  assert.equal(out.find((m) => m.id === null)!.error!.code, -32700);
+  assert.equal(out.length, 7, 'no reply to notifications');
+});

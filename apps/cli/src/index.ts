@@ -14,6 +14,7 @@ import { registerAccountCommands } from './commands/account.js';
 import { registerDataCommands } from './commands/data.js';
 import { registerAssessCommands } from './commands/assess.js';
 import { registerAgentCommands } from './commands/agent.js';
+import { registerMcpCommands } from './commands/mcp.js';
 import { c, isInteractive, type GlobalOptions } from './ui.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -50,6 +51,7 @@ registerAccountCommands(program, opts);
 registerDataCommands(program, opts);
 registerAssessCommands(program, opts);
 registerAgentCommands(program, opts);
+registerMcpCommands(program, opts, VERSION);
 
 program
   .command('version')
