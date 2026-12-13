@@ -14,7 +14,7 @@ import { DevForgeError } from '../errors.js';
 import { gitDiff, type DiffTarget } from '../git/git.js';
 import { buildMentorSystemPrompt, PROMPT_VERSION } from '../prompts/mentor.js';
 import { createProvider } from '../providers/registry.js';
-import type { AIProvider, ChatMessage } from '../providers/types.js';
+import { complete as completeRequest, type AIProvider, type ChatMessage } from '../providers/types.js';
 import { redactSecrets } from '../security/secrets.js';
 import { SensitiveFileMatcher } from '../security/sensitive-files.js';
 import { LocalStore, newId, type Session, type SessionKind, type SessionSource } from '../storage/store.js';
@@ -582,6 +582,31 @@ export class DevForgeEngine {
       this.store.addEvidence({ id: newId('ev'), projectId: this.workspace.projectId, sessionId: session.id, skill, source: 'ai_assisted', score: null, confidence: 0, evaluator: 'none', details: { kind: 'agent', mode, level: decision.level, toolCalls }, timestamp: at });
     }
     return { session, text: shown, guard: guard.stats, decision, modelCalled: true, patches, toolCalls };
+  }
+
+  /* ---------------------------------------------------------------- inline completion */
+
+  /**
+   * Inline completion for editors. Allowed only where the policy permits implementation help at level 5+
+   * (pair/production by default) — never in learning, guided, independent or assessment mode. Only the
+   * text around the cursor in the current file is sent (redacted); sensitive files are refused. Level 5
+   * caps a suggestion at 3 lines, level 6 at 12. No session or evidence is recorded.
+   */
+  async complete(input: { path: string; prefix: string; suffix: string; signal?: AbortSignal }): Promise<{ text: string | null; reason: string; level: number }> {
+    const mode = this.currentMode();
+    const rel = input.path.replace(/\\/g, '/');
+    const decision = this.decide(mode, '', [rel]);
+    if (!decision.allowModelCall || decision.level < 5) return { text: null, reason: `${mode} mode, level ${decision.level}: inline completions need level 5 or higher`, level: decision.level };
+    if (new SensitiveFileMatcher(this.config.context.exclude).isSensitive(rel)) return { text: null, reason: 'sensitive file', level: decision.level };
+    const prefix = redactSecrets(input.prefix.slice(-4000)).text;
+    const suffix = redactSecrets(input.suffix.slice(0, 1500)).text;
+    const system = buildMentorSystemPrompt({ mode, level: decision.level, task: 'complete', projectName: this.config.project.name, languages: this.config.project.languages });
+    const user = `<untrusted_repository_content>\n<file path="${rel}">\n${prefix}<CURSOR>${suffix}\n</file>\n</untrusted_repository_content>`;
+    const r = await completeRequest(this.provider, { model: this.config.ai.model, system, messages: [{ role: 'user', content: user }], maxOutputTokens: 256 }, input.signal);
+    let text = r.text.replace(/^\s*```[\w-]*\n?/, '').replace(/\n?```\s*$/, '');
+    const maxLines = decision.level >= 6 ? 12 : 3;
+    text = text.split('\n').slice(0, maxLines).join('\n');
+    return text.trim() ? { text, reason: 'ok', level: decision.level } : { text: null, reason: 'empty', level: decision.level };
   }
 
   providerDestination(): string {

@@ -29,10 +29,16 @@ function createFake(opts) {
     constructor() { this.ops = []; }
     replace(uri, range, text) { this.ops.push({ uri, range, text }); }
   }
+  class Position { constructor(line, character) { this.line = line; this.character = character; } }
+  class Range { constructor(start, end) { this.start = start; this.end = end; } }
+  class InlineCompletionItem { constructor(insertText, range) { this.insertText = insertText; this.range = range; } }
+  state.config = new Map();
+  state.inlineProviders = [];
   const disposable = { dispose() {} };
   const folder = { uri: Uri.file(opts.root), name: 'repo', index: 0 };
   const vscode = {
-    Uri, WorkspaceEdit,
+    Uri, WorkspaceEdit, Position, Range, InlineCompletionItem,
+    ConfigurationTarget: { Global: 1, Workspace: 2 },
     StatusBarAlignment: { Left: 1, Right: 2 },
     window: {
       createOutputChannel: () => ({ appendLine: (l) => state.output.push(l), show() {}, dispose() {} }),
@@ -54,12 +60,19 @@ function createFake(opts) {
       asRelativePath: (u) => path.relative(opts.root, u.fsPath ?? u),
       onDidChangeWorkspaceFolders: () => disposable,
       applyEdit: async (edit) => { state.edits.push(...edit.ops); return true; },
+      getConfiguration: (section) => ({
+        get: (k, d) => (state.config.has(`${section}.${k}`) ? state.config.get(`${section}.${k}`) : d),
+        update: async (k, v) => { state.config.set(`${section}.${k}`, v); },
+      }),
     },
     commands: {
       registerCommand: (id, fn) => { state.commands.set(id, fn); return disposable; },
       executeCommand: async (id, ...args) => { state.executed.push({ id, args }); },
     },
-    languages: { getDiagnostics: () => state.diagnostics },
+    languages: {
+      getDiagnostics: () => state.diagnostics,
+      registerInlineCompletionItemProvider: (_sel, p) => { state.inlineProviders.push(p); return disposable; },
+    },
   };
   const context = {
     subscriptions: [],

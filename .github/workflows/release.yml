@@ -1,7 +1,8 @@
 name: release
 
 # Push a tag like v0.1.1 (matching apps/cli/package.json "version") to publish `devforge-ai` to npm
-# and attach the package to a GitHub Release. npm publishing runs only if the repository secret NPM_TOKEN
+# and attach the package and the VS Code extension (.vsix) to a GitHub Release. The extension is published
+# to the Visual Studio Marketplace only if the VSCE_PAT secret is set. npm publishing runs only if the repository secret NPM_TOKEN
 # is set (npmjs.com → Access Tokens → Granular, publish rights for devforge-ai only). Without it you still
 # get the GitHub Release, installable with:
 #   npm install -g https://github.com/stwins60/devforgeai/releases/download/<tag>/devforge-ai-<version>.tgz
@@ -20,6 +21,7 @@ jobs:
       # Only a true/false flag job-wide; the token itself is given to the publish step alone, so
       # dependency install scripts (npm ci) never see it.
       HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
+      HAS_VSCE_PAT: ${{ secrets.VSCE_PAT != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,9 +45,12 @@ jobs:
           npm install -g --prefix "$RUNNER_TEMP/p" "${{ steps.pack.outputs.tgz }}"
           "$RUNNER_TEMP/p/bin/devforge" --version
           "$RUNNER_TEMP/p/bin/devforge" provider list
+      - name: Package the VS Code extension
+        id: vsix
+        run: echo "vsix=$(npm run -s package -w devforge-vscode)" >> "$GITHUB_OUTPUT"
       - name: GitHub Release
         run: |
-          gh release create "$GITHUB_REF_NAME" "${{ steps.pack.outputs.tgz }}" \
+          gh release create "$GITHUB_REF_NAME" "${{ steps.pack.outputs.tgz }}" "${{ steps.vsix.outputs.vsix }}" \
             --title "DevForge AI $GITHUB_REF_NAME" \
             --notes "See CHANGELOG.md. Install with: npm install -g https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "${{ steps.pack.outputs.tgz }}")"
         env:
@@ -55,3 +60,9 @@ jobs:
         run: npm publish "${{ steps.pack.outputs.tgz }}" --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish the VS Code extension (only if the VSCE_PAT secret is set)
+        # Marketplace publisher "devforge" must exist and the PAT must have Marketplace (Manage) scope.
+        if: env.HAS_VSCE_PAT == 'true'
+        run: npx --yes @vscode/vsce@4.1.1 publish --packagePath "${{ steps.vsix.outputs.vsix }}"
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}

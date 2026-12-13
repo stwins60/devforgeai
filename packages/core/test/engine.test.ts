@@ -152,3 +152,21 @@ test('a failing provider does not leave a half-written session', async () => {
   await assert.rejects(engine.interact({ kind: 'ask', prompt: 'auth' }));
   assert.equal(engine.store.listSessions(engine.workspace.projectId).length, 0);
 });
+
+test('inline completion: only at level 5+, never for sensitive files, capped by level', async () => {
+  const { engine, provider } = setup();
+  engine.setMode('learning');
+  const blocked = await engine.complete({ path: 'src/auth.ts', prefix: 'function ok() {\n  ', suffix: '\n}' });
+  assert.equal(blocked.text, null);
+  assert.match(blocked.reason, /level 5/);
+  assert.equal(provider.requests.length, 0, 'no model call when blocked');
+  engine.setMode('pair');
+  const five = await engine.complete({ path: 'src/auth.ts', prefix: 'const key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";\nfunction ok() {\n  ', suffix: '\n}' });
+  assert.equal(five.level, 5);
+  assert.equal(five.text!.split('\n').length, 3);
+  assert.ok(!provider.requests.at(-1)!.messages[0]!.content.includes('sk-ant-api03'), 'secrets redacted');
+  engine.setMode('production');
+  const six = await engine.complete({ path: 'src/auth.ts', prefix: 'x', suffix: '' });
+  assert.equal(six.text!.split('\n').length, 5);
+  assert.equal((await engine.complete({ path: '.env', prefix: 'A=', suffix: '' })).text, null);
+});

@@ -5,7 +5,8 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://example.invalid/devforge"
+    "url": "https://github.com/stwins60/devforgeai.git",
+    "directory": "apps/vscode-extension"
   },
   "homepage": "https://github.com/stwins60/devforgeai#readme",
   "bugs": {
@@ -116,6 +117,11 @@
         "title": "New Conversation",
         "category": "DevForge",
         "icon": "$(add)"
+      },
+      {
+        "command": "devforge.toggleInlineCompletions",
+        "title": "Toggle Inline Completions",
+        "category": "DevForge"
       }
     ],
     "menus": {
@@ -159,7 +165,17 @@
         "key": "ctrl+alt+h",
         "mac": "cmd+alt+h"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "DevForge",
+      "properties": {
+        "devforge.inlineCompletions.enabled": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Show AI inline completions. They appear only when the assistance policy allows implementation help at level 5 or higher (pair or production mode), never in learning, guided, independent or assessment mode. Only the text around the cursor in the current file is sent."
+        }
+      }
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && node scripts/bundle.mjs",

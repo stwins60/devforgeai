@@ -17,6 +17,7 @@ import {
   type InteractionResult,
   type Session,
 } from '@devforge/core';
+import { isAbsolute, relative, sep } from 'node:path';
 import type { ToWebview } from './protocol.js';
 
 /** What the controller needs from the editor. Implemented with the VS Code API in extension.ts, with fakes in tests. */
@@ -69,6 +70,16 @@ export class MentorController {
     } catch (err) {
       this.postError(err);
     }
+  }
+
+  /** Inline completion for the file at `absPath` (policy-gated in core). Returns null when not allowed. */
+  async complete(absPath: string, prefix: string, suffix: string, signal: AbortSignal): Promise<string | null> {
+    const e = await this.engine();
+    const rel = relativeInside(e.workspace.root, absPath);
+    if (!rel) return null;
+    const r = await e.complete({ path: rel, prefix, suffix, signal });
+    if (!r.text) this.host.log(`inline completion skipped: ${r.reason}`);
+    return r.text;
   }
 
   get busy(): boolean {
@@ -330,4 +341,10 @@ export class MentorController {
 
 function shortPath(p: string): string {
   return p.split(/[\\/]/).slice(-2).join('/');
+}
+
+function relativeInside(root: string, abs: string): string | undefined {
+  const rel = relative(root, abs);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return undefined;
+  return rel.split(sep).join('/');
 }

@@ -213,3 +213,30 @@ test('Choose Provider and Model saves to the user config and warns when the proj
   assert.match(warnings, /project config .* overrides it here: this folder still uses mock/);
   assert.ok(!existsSync(join(root, '.devforge', 'config.yaml')) || !/groq/.test(readFileSync(join(root, '.devforge', 'config.yaml'), 'utf8')), 'repo config untouched');
 });
+
+test('inline completions: off by default, then gated by the assistance level', async () => {
+  const provider = state.inlineProviders[0];
+  assert.ok(provider, 'provider registered');
+  const file = join(root, 'src', 'auth.ts');
+  const doc = {
+    uri: { scheme: 'file', fsPath: file },
+    lineCount: 4,
+    getText: (range) => (range && range.end.line === 3 ? 'export function login(user: string, password: string) {\n  ' : '\n}'),
+  };
+  const token = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) };
+  const pos = new fake.vscode.Position(1, 2);
+  assert.deepEqual(await provider.provideInlineCompletionItems(doc, pos, {}, token), [], 'disabled by default');
+  await state.commands.get('devforge.toggleInlineCompletions')();
+  assert.equal(state.config.get('devforge.inlineCompletions.enabled'), true);
+  state.quickPickQueue.push('learning');
+  await state.commands.get('devforge.setMode')();
+  assert.deepEqual(await provider.provideInlineCompletionItems(doc, pos, {}, token), [], 'learning mode: none');
+  state.quickPickQueue.push('production');
+  await state.commands.get('devforge.setMode')();
+  const items = await provider.provideInlineCompletionItems(doc, pos, {}, token);
+  assert.equal(items.length, 1);
+  assert.match(items[0].insertText, /mock completion/);
+  const envDoc = { ...doc, uri: { scheme: 'file', fsPath: join(root, '.env') } };
+  assert.deepEqual(await provider.provideInlineCompletionItems(envDoc, pos, {}, token), [], 'sensitive file: none');
+  await state.commands.get('devforge.toggleInlineCompletions')();
+});

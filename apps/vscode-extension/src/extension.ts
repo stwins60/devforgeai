@@ -165,6 +165,41 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const reg = (id: string, fn: (...a: unknown[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
+
+  // ---- inline completions (off by default; core allows them only at assistance level 5+)
+  const inlineEnabled = () => vscode.workspace.getConfiguration('devforge').get<boolean>('inlineCompletions.enabled', false);
+  context.subscriptions.push(
+    vscode.languages.registerInlineCompletionItemProvider({ pattern: '**' }, {
+      async provideInlineCompletionItems(document, position, _ctx, token) {
+        if (!inlineEnabled() || document.uri.scheme !== 'file') return [];
+        await new Promise((r) => setTimeout(r, 250)); // debounce typing
+        if (token.isCancellationRequested) return [];
+        const ac = new AbortController();
+        token.onCancellationRequested(() => ac.abort());
+        const start = new vscode.Position(Math.max(0, position.line - 60), 0);
+        const end = new vscode.Position(Math.min(document.lineCount - 1, position.line + 20), 10_000);
+        try {
+          const text = await controller.complete(
+            document.uri.fsPath,
+            document.getText(new vscode.Range(start, position)),
+            document.getText(new vscode.Range(position, end)),
+            ac.signal,
+          );
+          return text ? [new vscode.InlineCompletionItem(text, new vscode.Range(position, position))] : [];
+        } catch (err) {
+          output.appendLine(`inline completion failed: ${(err as Error).message}`);
+          return [];
+        }
+      },
+    }),
+  );
+  reg('devforge.toggleInlineCompletions', async () => {
+    const next = !inlineEnabled();
+    await vscode.workspace.getConfiguration('devforge').update('inlineCompletions.enabled', next, vscode.ConfigurationTarget.Global);
+    void vscode.window.showInformationMessage(
+      next ? 'DevForge inline completions on. They appear only in pair or production mode (assistance level 5+).' : 'DevForge inline completions off.',
+    );
+  });
   reg('devforge.focus', focus);
   reg('devforge.newChat', () => {
     controller.newChat();

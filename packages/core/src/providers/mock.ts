@@ -48,6 +48,7 @@ export class MockProvider implements AIProvider {
       });
     }
     if (/as an agent that can inspect the repository/.test(req.system)) return this.agentTurn(req);
+    if (/Task: inline code completion/.test(req.system)) return 'return true; // mock completion\nconsole.log(1);\nconsole.log(2);\nconsole.log(3);\nconsole.log(4);';
     const levelMatch = /Level (\d) —/.exec(req.system);
     const level = levelMatch ? Number(levelMatch[1]) : 6;
     const files = [...last.matchAll(/<file path="([^"]+)"/g)].map((m) => m[1]);
