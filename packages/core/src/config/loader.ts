@@ -14,6 +14,7 @@ import {
   type ResolvedConfig,
 } from './schema.js';
 import { orgPolicyPath, projectConfigPath, userConfigPath } from './paths.js';
+import { mergeOrgPolicies, syncedOrgPolicyPath } from './org-policy.js';
 import { PROVIDER_PRESETS } from '../providers/presets.js';
 
 const PROVIDER_IDS = ProviderIdSchema.options;
@@ -61,8 +62,11 @@ export function loadProjectConfigFile(root: string): ConfigFile | undefined {
   return readYamlFile(projectConfigPath(root), ConfigFileSchema, 'Project config');
 }
 
+/** Locally managed org policy merged (strictest wins) with the one synced from the web platform. */
 export function loadOrgPolicy(env: NodeJS.ProcessEnv = process.env): OrgPolicy {
-  return readYamlFile(orgPolicyPath(env), OrgPolicySchema, 'Organisation policy') ?? { version: 1 };
+  const local = readYamlFile(orgPolicyPath(env), OrgPolicySchema, 'Organisation policy') ?? { version: 1 as const };
+  const synced = readYamlFile(syncedOrgPolicyPath(env), OrgPolicySchema, 'Synced organisation policy');
+  return synced ? mergeOrgPolicies(local, synced) : local;
 }
 
 const PERMISSION_RANK = { deny: 0, approval_required: 1, allow: 2 } as const;
@@ -121,6 +125,7 @@ export function resolveConfig(
   }
   const org = loadOrgPolicy(env);
   if (existsSync(orgPolicyPath(env))) sources.push(`${orgPolicyPath(env)} (org policy, enforced)`);
+  if (existsSync(syncedOrgPolicyPath(env))) sources.push(`${syncedOrgPolicyPath(env)} (org policy from the web platform, enforced)`);
 
   // Shallow-merge each section; later layers win.
   const merged: ConfigFile = { version: 1 };

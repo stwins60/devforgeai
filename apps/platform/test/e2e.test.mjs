@@ -307,7 +307,7 @@ test('CLI: devforge login → sync → logout against the platform', { skip: !ex
   const sync = await cli(['sync', '--json']);
   assert.equal(sync.code, 0, sync.err);
   const synced = JSON.parse(sync.out);
-  assert.deepEqual({ ...synced, url: undefined, settings: undefined }, { synced: true, url: undefined, projects: 1, sessions: 1, evidence: 0, transcripts: false, settings: undefined });
+  assert.deepEqual({ ...synced, url: undefined, settings: undefined }, { synced: true, url: undefined, projects: 1, sessions: 1, evidence: 0, transcripts: false, settings: undefined, org: { status: 'none' } });
   assert.equal(synced.settings.status, 'applied');
   const userConfig = readFileSync(join(home, 'config.yaml'), 'utf8');
   assert.match(userConfig, /provider: gemini/);
@@ -361,4 +361,98 @@ test('settings: login required, validation, CSRF, and only Azure hostnames for t
   assert.match(visible((await req('/settings', { cookie: s.cookie })).text), /groq \/ llama-3\.3-70b-versatile/);
   assert.match(visible((await req('/dashboard', { cookie: s.cookie })).text), /groq \/ llama-3\.3-70b-versatile/);
   assert.doesNotMatch(page.text, /href="[^"]* [^"]*"/, 'no links with spaces (malformed hrefs)');
+});
+
+async function deviceToken(cookie) {
+  const d = (await req('/api/v1/auth/device', { method: 'POST', json: { clientName: 'org test' } })).json();
+  await req('/device/approve', { method: 'POST', cookie, form: { code: d.userCode, decision: 'approve' } });
+  await new Promise((r) => setTimeout(r, 3100));
+  return (await req('/api/v1/auth/token', { method: 'POST', json: { deviceCode: d.deviceCode } })).json().accessToken;
+}
+
+function evidenceFor(i, skill) {
+  const at = new Date().toISOString();
+  const h = (n) => `${i}${n}`.padStart(8, '0');
+  return {
+    projects: [{ id: '00000000000000a' + i, name: 'p' }],
+    sessions: [],
+    evidence: [
+      { id: `ev_20261213_${h(1)}`, projectId: '00000000000000a' + i, skill, source: 'verification', score: 0.8, confidence: 0.7, evaluator: 'model+rubric', timestamp: at },
+      { id: `ev_20261213_${h(2)}`, projectId: '00000000000000a' + i, skill, source: 'verification', score: 0.75, confidence: 0.7, evaluator: 'model+rubric', timestamp: at },
+    ],
+  };
+}
+
+test('organisations: create, invite, join, roles, policy distribution, k-anonymous insights, leave, delete', async () => {
+  const visible = (html) => html.replace(/<!-- -->/g, '');
+  const anon = await req('/org');
+  assert.ok([303, 307].includes(anon.status));
+  const [owner, m1, m2, m3] = await Promise.all(['owner', 'm1', 'm2', 'm3'].map((n) => signup(`org-${n}.${run}@ex.com`, `Org ${n}`)));
+  const post = (cookie, path, form = {}, opts = {}) => req(path, { method: 'POST', cookie, form, ...opts });
+
+  assert.match((await req('/org', { cookie: owner.cookie })).text, /Create an organisation/);
+  assert.equal((await post(owner.cookie, '/org/create', { name: 'Acme' }, { origin: 'https://evil.example' })).status, 403, 'CSRF');
+  assert.match((await post(owner.cookie, '/org/create', { name: '' })).location, /error=name/);
+  assert.match((await post(owner.cookie, '/org/create', { name: 'Acme Eng', share: 'on' })).location, /created=1/);
+  assert.match((await post(owner.cookie, '/org/create', { name: 'Second' })).location, /error=already_member/, 'one org per user');
+
+  // Invite codes are shown once and stored hashed; members join with them.
+  const inv = await post(owner.cookie, '/org/invite');
+  const code = decodeURIComponent(/invite=([^&]+)/.exec(inv.location)[1]);
+  assert.match(code, /^dfi_[A-Za-z0-9_-]{32}$/);
+  assert.match((await post(m1.cookie, '/org/join', { code: 'dfi_' + 'x'.repeat(32) })).location, /error=invite/);
+  for (const m of [m1, m2, m3]) assert.match((await post(m.cookie, '/org/join', { code, share: 'on' })).location, /joined=1/);
+  assert.match((await post(m1.cookie, '/org/invite')).location, /error=not_admin/, 'members cannot invite');
+  assert.match((await post(m1.cookie, '/org/policy', { policy: 'max_assistance_level: 6' })).location, /error=not_admin/, 'members cannot change policy');
+  const memberPage = visible((await req('/org', { cookie: m1.cookie })).text);
+  assert.match(memberPage, /Acme Eng/);
+  assert.doesNotMatch(memberPage, /org-m2\./, 'members do not see other members’ emails');
+  assert.doesNotMatch(memberPage, /Team insights/);
+
+  // Policy: validated before saving; the CLI token endpoint returns it.
+  assert.match((await post(owner.cookie, '/org/policy', { policy: 'max_assistance_level: 9' })).location, /error=policy/);
+  assert.match((await post(owner.cookie, '/org/policy', { policy: 'shell_execution: sometimes' })).location, /error=policy/);
+  assert.match((await post(owner.cookie, '/org/policy', { policy: 'version: 1\nmax_assistance_level: 3\nforbidden_modes: [production]\n' })).location, /policy_saved=1/);
+
+  const [tOwner, t1, t2, t3] = await Promise.all([owner, m1, m2, m3].map((s) => deviceToken(s.cookie)));
+  assert.equal((await req('/api/v1/org')).status, 401);
+  const api = (await req('/api/v1/org', { token: t1 })).json();
+  assert.equal(api.org.name, 'Acme Eng');
+  assert.equal(api.org.role, 'member');
+  assert.deepEqual(api.policy, { version: 1, max_assistance_level: 3, forbidden_modes: ['production'] });
+
+  // Insights: a skill appears only once at least 3 opted-in people contribute to it.
+  await req('/api/v1/sync', { method: 'POST', json: evidenceFor(1, 'security'), token: t1 });
+  await req('/api/v1/sync', { method: 'POST', json: evidenceFor(2, 'security'), token: t2 });
+  await req('/api/v1/sync', { method: 'POST', json: evidenceFor(0, 'kubernetes'), token: tOwner });
+  let page = visible((await req('/org', { cookie: owner.cookie })).text);
+  assert.match(page, /Team insights/);
+  assert.match(page, /4 of 4 member\(s\) share/);
+  assert.match(page, /Not enough shared data yet \(2 skill\(s\) have fewer than 3 contributors\)/);
+  assert.doesNotMatch(page, /<td[^>]*>Application Security<\/td>/);
+  await req('/api/v1/sync', { method: 'POST', json: evidenceFor(3, 'security'), token: t3 });
+  page = visible((await req('/org', { cookie: owner.cookie })).text);
+  assert.match(page, /<td[^>]*>Application Security<\/td><td[^>]*>3<\/td>/);
+  assert.doesNotMatch(page, /<td[^>]*>Kubernetes[^<]*<\/td>/, 'one contributor stays hidden');
+
+  // Opting out drops a member below the threshold again.
+  assert.match((await post(m3.cookie, '/org/share', {})).location, /share_saved=1/);
+  page = visible((await req('/org', { cookie: owner.cookie })).text);
+  assert.match(page, /3 of 4 member\(s\) share/);
+  assert.doesNotMatch(page, /<td[^>]*>Application Security<\/td>/);
+
+  // Removing / leaving / deleting.
+  assert.match((await post(owner.cookie, '/org/leave')).location, /error=owner_leave/);
+  assert.doesNotMatch(page.slice(page.lastIndexOf('Org owner'), page.lastIndexOf('Org owner') + 300), /Remove/, 'the owner cannot be removed');
+  const m1Id = /name="userId" value="([0-9a-f-]{36})"/.exec(page)[1]; // members sorted by name: Org m1 first
+  assert.match((await post(m2.cookie, '/org/remove', { userId: m1Id })).location, /error=not_admin/);
+  assert.match((await post(owner.cookie, '/org/remove', { userId: m1Id })).location, /removed=1/);
+  assert.equal((await req('/api/v1/org', { token: t1 })).json().org, null, 'm1 removed');
+  assert.equal((await req('/api/v1/org', { token: t3 })).json().org?.name, 'Acme Eng', 'only m1 was removed');
+  assert.match((await post(m2.cookie, '/org/leave')).location, /left=1/);
+  assert.deepEqual((await req('/api/v1/org', { token: t2 })).json(), { org: null, policy: null, policyUpdatedAt: null });
+  assert.match((await post(owner.cookie, '/org/delete', { confirm: 'wrong' })).location, /error=confirm/);
+  assert.match((await post(owner.cookie, '/org/delete', { confirm: 'Acme Eng' })).location, /deleted=1/);
+  assert.equal((await req('/api/v1/org', { token: t3 })).json().org, null);
+  assert.equal((await req('/api/v1/org', { token: tOwner })).json().org, null);
 });

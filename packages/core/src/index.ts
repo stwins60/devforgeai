@@ -5,6 +5,7 @@ export * from './assistance/output-guard.js';
 export * from './config/schema.js';
 export * from './config/paths.js';
 export * from './config/loader.js';
+export * from './config/org-policy.js';
 export * from './config/user-provider.js';
 export * from './context/glob.js';
 export * from './context/workspace.js';

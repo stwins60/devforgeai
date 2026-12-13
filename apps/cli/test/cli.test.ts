@@ -431,3 +431,55 @@ test('adr, incident and postmortem: right modes, numbered files written only whe
   assert.equal(run('undo').code, 0, 'the written postmortem can be undone');
   assert.ok(!existsSync(join(root, pm.file.path)));
 });
+
+test('sync applies the organisation policy (validated, strictest-wins) and removes it after leaving', async () => {
+  const { createServer } = await import('node:http');
+  const { spawn } = await import('node:child_process');
+  let org: unknown = { org: { name: 'Acme' }, policy: { version: 1, forbidden_modes: ['production'], max_assistance_level: 3 }, policyUpdatedAt: '2026-12-13T10:00:00.000Z' };
+  const server = createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/api/v1/settings') return res.end(JSON.stringify({ settings: null }));
+    if (req.url === '/api/v1/org') return res.end(JSON.stringify(org));
+    if (req.url === '/api/v1/sync') return req.resume().on('end', () => res.end('{"ok":true}'));
+    res.statusCode = 404;
+    res.end('{}');
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const home = mkdtempSync(join(tmpdir(), 'devforge-home-'));
+  writeFileSync(join(home, 'credentials.json'), JSON.stringify({ url, token: 'dfp_test', email: 't@example.com', createdAt: '' }), { mode: 0o600 });
+  const root = repo({ 'a.txt': 'a\n' });
+  const run = (...args: string[]) =>
+    new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+      const p = spawn(process.execPath, [BIN, ...args], { cwd: root, env: cliEnv(home, { NO_COLOR: '1' }) });
+      let stdout = '';
+      let stderr = '';
+      p.stdout.on('data', (b) => (stdout += b));
+      p.stderr.on('data', (b) => (stderr += b));
+      p.on('close', (code) => resolve({ code, stdout, stderr }));
+    });
+  try {
+    const dry = JSON.parse((await run('--json', '--dry-run', 'sync')).stdout) as { org: { status: string } };
+    assert.equal(dry.org.status, 'would_apply');
+    assert.ok(!existsSync(join(home, 'org-policy.synced.yaml')));
+    const applied = JSON.parse((await run('--json', 'sync')).stdout) as { org: { status: string; org: string } };
+    assert.deepEqual([applied.org.status, applied.org.org], ['applied', 'Acme']);
+    assert.match(readFileSync(join(home, 'org-policy.synced.yaml'), 'utf8'), /forbidden_modes:\n  - production/);
+    assert.equal(JSON.parse((await run('--json', 'sync')).stdout).org.status, 'unchanged');
+    const blocked = await run('--provider', 'mock', '-m', 'production', 'ask', 'hi');
+    assert.equal(blocked.code, 6, 'production mode is now forbidden by the org');
+    const cfg = JSON.parse((await run('--provider', 'mock', '--json', 'config', 'show')).stdout) as { orgPolicy: { max_assistance_level: number } };
+    assert.equal(cfg.orgPolicy.max_assistance_level, 3);
+
+    org = { org: { name: 'Acme' }, policy: { version: 1, max_assistance_level: 'all of them' }, policyUpdatedAt: null };
+    const rejected = JSON.parse((await run('--json', 'sync')).stdout) as { org: { status: string } };
+    assert.equal(rejected.org.status, 'rejected');
+    assert.match(readFileSync(join(home, 'org-policy.synced.yaml'), 'utf8'), /max_assistance_level: 3/, 'previous policy kept');
+
+    org = { org: null, policy: null, policyUpdatedAt: null };
+    assert.equal(JSON.parse((await run('--json', 'sync')).stdout).org.status, 'removed');
+    assert.ok(!existsSync(join(home, 'org-policy.synced.yaml')));
+  } finally {
+    server.close();
+  }
+});

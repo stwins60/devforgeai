@@ -1,4 +1,6 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
+import { stringify as stringifyYaml } from 'yaml';
 import { Command } from 'commander';
 import {
   DevForgeError,
@@ -8,7 +10,11 @@ import {
   isAzureEndpoint,
   modelProviderMismatch,
   readUserProvider,
+  removeSyncedOrgPolicy,
   setUserProvider,
+  syncedOrgPolicyPath,
+  validateOrgPolicy,
+  writeSyncedOrgPolicy,
   type Evidence,
   type Session,
 } from '@devforge/core';
@@ -73,6 +79,54 @@ type SettingsOutcome =
  * The server is not trusted to pick arbitrary endpoints: only hosted presets are accepted, and an endpoint
  * only for Azure on an Azure hostname — so a compromised platform can't redirect your code or your key.
  */
+type OrgOutcome =
+  | { status: 'unavailable' | 'none' | 'removed' | 'would_remove' }
+  | { status: 'applied' | 'would_apply' | 'unchanged'; org: string; path: string }
+  | { status: 'rejected'; org: string; reason: string };
+
+/**
+ * Organisation policy from the web platform: re-validated locally, stored as org-policy.synced.yaml and
+ * merged strictest-wins with any local org policy (so the server can tighten, never loosen). Leaving the
+ * organisation removes the synced file on the next sync.
+ */
+async function syncOrgPolicy(url: string, token: string, dryRun: boolean): Promise<OrgOutcome> {
+  const r = await call<{ org: { name: string } | null; policy: unknown; policyUpdatedAt: string | null }>(url, '/api/v1/org', { method: 'GET', token });
+  if (r.status === 404) return { status: 'unavailable' };
+  if (r.status !== 200) throw new DevForgeError('platform_error', r.data.message ?? `Fetching the organisation policy failed (HTTP ${r.status}).`);
+  const path = syncedOrgPolicyPath();
+  if (!r.data.org) {
+    if (!existsSync(path)) return { status: 'none' };
+    if (dryRun) return { status: 'would_remove' };
+    removeSyncedOrgPolicy();
+    return { status: 'removed' };
+  }
+  const org = String(r.data.org.name).slice(0, 100);
+  const v = validateOrgPolicy(r.data.policy);
+  if (!v.ok) return { status: 'rejected', org, reason: v.error };
+  const current = existsSync(path) ? readFileSync(path, 'utf8').replace(/^#.*\n/gm, '') : null;
+  if (current !== null && current === stringifyYaml(v.policy)) return { status: 'unchanged', org, path };
+  if (dryRun) return { status: 'would_apply', org, path };
+  writeSyncedOrgPolicy(v.policy, { org, url, updatedAt: r.data.policyUpdatedAt }, process.env);
+  return { status: 'applied', org, path };
+}
+
+function describeOrg(o: OrgOutcome): string | undefined {
+  switch (o.status) {
+    case 'applied':
+      return c.green(`✓ Organisation policy from ${o.org} applied`) + c.dim(` (${o.path}; it can only make DevForge stricter)`);
+    case 'would_apply':
+      return `Would apply the organisation policy from ${o.org}.`;
+    case 'rejected':
+      return c.yellow(`Organisation policy from ${o.org} was rejected and not applied: ${o.reason}`);
+    case 'removed':
+      return 'Removed the organisation policy (you are no longer in an organisation).';
+    case 'would_remove':
+      return 'Would remove the organisation policy (you are no longer in an organisation).';
+    default:
+      return undefined;
+  }
+}
+
 async function applyRemoteSettings(url: string, token: string, dryRun: boolean): Promise<SettingsOutcome> {
   const r = await call<{ settings: RemoteSettings | null }>(url, '/api/v1/settings', { method: 'GET', token });
   if (r.status === 404) return { status: 'unavailable' };
@@ -244,8 +298,11 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
       const summary = { url: creds.url, projects: projects.length, sessions: sessions.length, evidence: evidence.length, transcripts: Boolean(cmd.includeTranscripts) };
       if (o.dryRun) {
         const settings = cmd.settings ? await applyRemoteSettings(creds.url, creds.token, true) : null;
-        if (o.json) printJson({ dryRun: true, ...summary, settings });
+        const org = await syncOrgPolicy(creds.url, creds.token, true);
+        if (o.json) printJson({ dryRun: true, ...summary, settings, org });
         else {
+          const ol = describeOrg(org);
+          if (ol) info(ol);
           info(`Would upload ${plural(summary.projects, 'project')}, ${plural(summary.sessions, 'session')} (${summary.transcripts ? 'with' : 'without'} transcripts) and ${plural(summary.evidence, 'evidence record')} to ${creds.url}.`);
           const line = settings && describeSettings(settings);
           if (line) info(line);
@@ -266,8 +323,11 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
         if (r.status !== 200) throw new DevForgeError('platform_error', r.data.message ?? `Sync failed (HTTP ${r.status}).`);
       }
       const settings = cmd.settings ? await applyRemoteSettings(creds.url, creds.token, false) : null;
-      if (o.json) printJson({ synced: true, ...summary, settings });
+      const org = await syncOrgPolicy(creds.url, creds.token, false);
+      if (o.json) printJson({ synced: true, ...summary, settings, org });
       else {
+        const ol = describeOrg(org);
+        if (ol) info(ol);
         info(
           c.green('✓ Synced') +
             ` ${plural(summary.projects, 'project')}, ${plural(summary.sessions, 'session')}${summary.transcripts ? ' (with transcripts)' : ' (metadata only)'}, ${plural(summary.evidence, 'evidence record')} to ${creds.url}/dashboard`,

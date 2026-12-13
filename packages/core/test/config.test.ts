@@ -84,3 +84,30 @@ test('setUserProvider: validates and writes only to the user config', async () =
   // Windows has no POSIX mode bits (the file inherits the user profile's ACL).
   if (process.platform !== 'win32') assert.equal(statSync(r.path).mode & 0o777, 0o600);
 });
+
+test('org policy: synced policy merges strictest-wins and cannot loosen the local one', async () => {
+  const { mergeOrgPolicies, parseOrgPolicyText, writeSyncedOrgPolicy, removeSyncedOrgPolicy } = await import('../src/config/org-policy.js');
+  const m = mergeOrgPolicies(
+    { version: 1, max_assistance_level: 4, allowed_providers: ['anthropic', 'openai'], shell_execution: 'deny', telemetry_allowed: true, forbidden_modes: ['production'] },
+    { version: 1, max_assistance_level: 5, allowed_providers: ['openai', 'groq'], shell_execution: 'allow', telemetry_allowed: false, forbidden_modes: ['pair'], secret_detection_required: true },
+  );
+  assert.deepEqual(m, { version: 1, max_assistance_level: 4, forbidden_modes: ['production', 'pair'], allowed_providers: ['openai'], shell_execution: 'deny', secret_detection_required: true, telemetry_allowed: false });
+  assert.equal(parseOrgPolicyText('max_assistance_level: 9').ok, false);
+  assert.equal(parseOrgPolicyText('unknown_key: 1').ok, false);
+  assert.equal(parseOrgPolicyText('additional_sensitive_patterns: ["[unclosed"]').ok, true, 'glob classes are escaped, not compiled raw');
+  assert.equal(parseOrgPolicyText('denied_commands: ["ghp_abcdefghijklmnopqrstuvwxyz0123456789"]').ok, false, 'no credentials');
+  const ok = parseOrgPolicyText('version: 1\nforbidden_modes: [production]\nmax_assistance_level: 3\n');
+  assert.ok(ok.ok);
+
+  const root = makeRepo({ 'a.ts': 'x' });
+  const env = testEnv({ DEVFORGE_PROVIDER: 'mock' });
+  writeFileSync(join(env.DEVFORGE_HOME!, 'org-policy.yaml'), 'version: 1\nmax_assistance_level: 5\n');
+  if (ok.ok) writeSyncedOrgPolicy(ok.policy, { org: 'Acme', url: 'https://example.test', updatedAt: null }, env);
+  const c = resolveConfig(root, {}, env);
+  assert.equal(c.orgPolicy.max_assistance_level, 3);
+  assert.deepEqual(c.orgPolicy.forbidden_modes, ['production']);
+  assert.ok(c.sources.some((s) => s.includes('org-policy.synced.yaml')));
+  assert.throws(() => resolveConfig(root, { mode: 'production' }, env), /disabled by organisation policy/);
+  assert.equal(removeSyncedOrgPolicy(env), true);
+  assert.equal(resolveConfig(root, {}, env).orgPolicy.max_assistance_level, 5);
+});
