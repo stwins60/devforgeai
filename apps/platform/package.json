@@ -23,7 +23,7 @@
     "start": "node scripts/migrate.mjs && next start",
     "migrate": "node scripts/migrate.mjs",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node --test test/*.test.mjs"
+    "test:e2e": "node ../../scripts/run-tests.mjs test .test.mjs"
   },
   "dependencies": {
     "@devforge/core": "0.1.0",

@@ -289,7 +289,7 @@ test('CLI: devforge login → sync → logout against the platform', { skip: !ex
   assert.equal(exit, 0, err);
   assert.equal(JSON.parse(out).email, `cli.${run}@ex.com`);
   const credFile = join(home, 'credentials.json');
-  assert.equal(statSync(credFile).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(statSync(credFile).mode & 0o777, 0o600);
 
   const dry = await cli(['sync', '--dry-run', '--json']);
   assert.equal(dry.code, 0, dry.err);

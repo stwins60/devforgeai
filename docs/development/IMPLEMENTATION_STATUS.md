@@ -54,9 +54,9 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 
 ## Test results (actually executed)
 
-`npm test` on Node v22.24.0 / Linux, 2026-12-12 — **123 passed, 0 failed** (core 73, web 16, CLI 18, VS Code 16). On 2026-12-11, a fresh clone on Node v18.19.1 and v22.24.0 gave 114. (Earlier reports said 116: running `node --test <dir>` also counted two helper modules, `helpers.js` and `fake-vscode.cjs`, as passing test files. Test scripts now list `*.test.*` files explicitly, which also fixes Node 22, where directory arguments are no longer accepted.)
+`npm test` on Node v22.24.0 / Linux, 2026-12-12 — **128 passed, 0 failed** (core 78, web 16, CLI 18, VS Code 16); core also passes on Node v18.19.1. On 2026-12-11, a fresh clone on Node v18.19.1 and v22.24.0 gave 114. (Earlier reports said 116: running `node --test <dir>` also counted two helper modules, `helpers.js` and `fake-vscode.cjs`, as passing test files. Test scripts now list `*.test.*` files explicitly, which also fixes Node 22, where directory arguments are no longer accepted.)
 
-- `@devforge/core`: 72 (output guard, policy, security, config, context, tools/executor, providers, engine end-to-end, verification, competency)
+- `@devforge/core`: 78 (Windows command planning, `.exe`-suffix risk classification, case-insensitive sensitive files; output guard, policy, security, config, context, tools/executor, providers, engine end-to-end, verification, competency)
 - `@devforge/web`: 16 (token/Host/CSP/headers, traversal, API shapes, delete, no directory creation on unknown ids, container mode)
 - `@devforge/platform` end-to-end (2026-12-10, Node 22 against `docker compose up db platform`): **14 passed, 0 failed** (13th and 14th added and run 2026-12-12) — landing/auth pages, Settings (login required, provider/model/Azure-endpoint validation incl. lookalike hosts and model-family mismatches, CSRF, no key field) and `sync` applying it to the CLI config (`--no-settings` respected), dashboard requires login, CSRF (cross-origin, Origin-less and cross-site `Origin: null` posts → 403; same-origin `Origin: null` accepted), validation, signup → dashboard → logout kills the server session → login, uniform login errors, open-redirect attempts, per-account throttle, device flow approve/deny/single-use, sync auth/validation/idempotence/tenant isolation, token revoke, and the real CLI `login → sync → logout` (credentials file 0600, project root path not uploaded). Not part of `npm test` (needs Postgres); CI job `platform` runs it. Browser check (2026-12-12, headless Chromium through the Cloudflare Tunnel): a sign-up form post now reaches validation. Before the fix, the `no-referrer` policy made Chromium send `Origin: null`, and the post got 403.
 - Docker (manual, 2026-12-10): `docker compose build` + `up` against a scratch `DEVFORGE_HOME` — container healthy, listener on host `127.0.0.1` only, page 200, API 401 without token / 403 with a foreign Host / 200 with token, session DELETE persisted to the mounted store
@@ -66,7 +66,7 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 - `.vsix` installed successfully with the VS Code 1.135 server CLI into a throwaway extensions dir.
 - Dashboard views rendered in headless Chromium (light/dark/390 px) with no CSP/console errors — manual check, not an automated test.
 
-Not covered by automated tests: the extension running inside a real VS Code window (no display on the build host), the webview script's DOM rendering (`media/main.js`, syntax-checked only), dashboard browser UI behaviour, interactive CLI approval prompts, `chat` REPL, Ctrl+C cancellation, CI workflow on GitHub, Node 20/22, macOS, Windows.
+Not covered by automated tests: the extension running inside a real VS Code window (no display on the build host), the webview script's DOM rendering (`media/main.js`, syntax-checked only), dashboard browser UI behaviour, interactive CLI approval prompts, `chat` REPL, Ctrl+C cancellation, Windows on a real desktop (only CI).
 
 ## Next milestone
 

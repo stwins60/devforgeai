@@ -3,6 +3,7 @@ import type { ResolvedConfig } from '../config/schema.js';
 import { DevForgeError } from '../errors.js';
 import type { LocalStore } from '../storage/store.js';
 import { classifyCommand, matchesAllowlist, parseCommand, type Classification } from './command.js';
+import { planSpawn } from './spawn-plan.js';
 
 export const MAX_OUTPUT_BYTES = 1024 * 1024;
 
@@ -130,13 +131,28 @@ export async function runCommand(opts: RunOptions): Promise<RunResult> {
     };
   }
 
+  const env = scrubEnv(process.env);
+  let plan: ReturnType<typeof planSpawn>;
+  try {
+    plan = planSpawn(argv, { platform: process.platform, env, cwd: opts.root });
+  } catch (err) {
+    // Same outcome as a program that fails to start on POSIX: exit 127 with the reason on stderr.
+    if (err instanceof DevForgeError && err.code === 'not_found') {
+      const r: RunResult = { argv, exitCode: 127, signal: null, stdout: '', stderr: err.message, truncated: false, timedOut: false, durationMs: 0, classification: decision.classification, approval: decision.reason };
+      audit({ exitCode: 127, durationMs: 0 });
+      return r;
+    }
+    audit();
+    throw err;
+  }
   const started = Date.now();
   const timeoutMs = opts.config.permissions.commandTimeoutSeconds * 1000;
   const result = await new Promise<RunResult>((resolveRun) => {
-    const child = spawn(argv[0]!, argv.slice(1), {
+    const child = spawn(plan.file, plan.args, {
       cwd: opts.root,
-      env: scrubEnv(process.env),
+      env,
       shell: false,
+      windowsVerbatimArguments: plan.windowsVerbatimArguments,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });

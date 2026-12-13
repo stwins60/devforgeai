@@ -164,7 +164,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && node scripts/bundle.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/*.test.mjs",
+    "test": "node ../../scripts/run-tests.mjs test .test.mjs",
     "package": "node scripts/package-vsix.mjs"
   },
   "devDependencies": {

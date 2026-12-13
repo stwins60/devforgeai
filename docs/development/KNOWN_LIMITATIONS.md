@@ -58,6 +58,7 @@ Honest list of what the current implementation does **not** do, or does only par
 - The OpenAI-compatible provider does not request JSON mode; verification relies on prompt + schema validation and fails cleanly if the model returns malformed JSON.
 
 ## Platform
-- Built and tested on Node 18.19 (end-of-life) on Linux only. Node 20/22, macOS and Windows are untested; CI is configured for Linux/macOS × Node 20/22 but has not run yet. Windows paths and symlink tests are expected to need work.
+- CI runs Linux and macOS × Node 20/22 (green), and Windows × Node 20/22 (added 2026-12-12). Locally tested on Linux with Node 18.19 and 22. Windows support covers command execution (`.cmd` shims via a quoted `cmd.exe` wrapper), path canonicalisation and case-insensitive secret matching; it has only been exercised in CI, not on a desktop.
+- Windows: commands with arguments containing `% ! " ^ & | < > ( )` cannot be run through `.cmd`/`.bat` shims such as `npm` (refused, by design). Backslash paths are refused in commands; use forward slashes (`./tools/run.exe`). The symlink-escape test is skipped when symlinks can't be created (no Developer Mode).
 - npm workspaces are used instead of pnpm/Turborepo (ADR-0001). Packages are not published; `npm install -g devforge-ai`, Homebrew and winget distribution are not set up (names are not reserved).
 - The terminal UI is plain readline with line-level colouring; no Ink TUI, diff viewer or syntax highlighting.

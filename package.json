@@ -2,7 +2,7 @@
   "name": "devforge",
   "private": true,
   "version": "0.1.0",
-  "description": "DevForge AI \u2014 Build faster. Learn continuously. Stay an engineer.",
+  "description": "DevForge AI — Build faster. Learn continuously. Stay an engineer.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -27,7 +27,7 @@
     "build": "npm run build -w @devforge/core && npm run build -w @devforge/web && npm run build -w devforge-ai && npm run build -w devforge-vscode",
     "typecheck": "npm run build -w @devforge/core && npm run build -w @devforge/web && npm run typecheck --workspaces",
     "test": "npm run build && npm test --workspaces --if-present",
-    "clean": "rm -rf packages/*/dist apps/*/dist",
+    "clean": "node scripts/clean.mjs",
     "devforge": "node apps/cli/dist/index.js",
     "platform:build": "npm run build -w @devforge/core && npm run build -w @devforge/platform",
     "platform:dev": "npm run dev -w @devforge/platform",

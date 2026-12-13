@@ -18,6 +18,7 @@ export * from './providers/openai-compatible.js';
 export * from './providers/presets.js';
 export * from './tools/command.js';
 export * from './tools/executor.js';
+export * from './tools/spawn-plan.js';
 export * from './tools/detect.js';
 export * from './storage/store.js';
 export * from './knowledge/verification.js';

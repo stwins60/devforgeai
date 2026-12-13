@@ -2,7 +2,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -157,7 +157,11 @@ test('Test My Understanding asks questions, shows results and records evidence',
   assert.ok(res.results[0].score > 0);
   assert.equal(res.results[1].score, null, 'skipped answer is not a failure');
   const projects = join(home, 'projects');
-  const evidence = spawnSync('sh', ['-c', `cat ${projects}/*/evidence.jsonl`], { encoding: 'utf8' }).stdout;
+  const evidence = readdirSync(projects)
+    .map((id) => join(projects, id, 'evidence.jsonl'))
+    .filter((f) => existsSync(f))
+    .map((f) => readFileSync(f, 'utf8'))
+    .join('');
   assert.match(evidence, /"source":"verification"/);
 });
 

@@ -8,6 +8,13 @@ import { fileURLToPath } from 'node:url';
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'index.js');
 
+/** Minimal env for a spawned CLI, plus what Windows needs to start processes (SystemRoot, PATHEXT…). */
+function cliEnv(home: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, DEVFORGE_HOME: home, ...extra };
+  for (const k of ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'SystemDrive']) if (process.env[k]) env[k] = process.env[k];
+  return env;
+}
+
 function repo(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'devforge-cli-'));
   for (const [p, c] of Object.entries(files)) {
@@ -27,7 +34,7 @@ function cli(root: string, home: string, ...args: string[]) {
   const r = spawnSync(process.execPath, [BIN, ...args], {
     cwd: root,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: home, DEVFORGE_HOME: home, NO_COLOR: '1' },
+    env: cliEnv(home, { NO_COLOR: '1' }),
   });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
@@ -221,7 +228,7 @@ test('sync points at next steps when there is nothing to upload or apply', async
   const root = repo({ 'a.txt': 'a\n' });
   const sync = (...extra: string[]) =>
     new Promise<{ code: number | null; err: string }>((resolve) => {
-      const p = spawn(process.execPath, [BIN, 'sync', ...extra], { cwd: root, env: { PATH: process.env.PATH, HOME: home, DEVFORGE_HOME: home, NO_COLOR: '1' } });
+      const p = spawn(process.execPath, [BIN, 'sync', ...extra], { cwd: root, env: cliEnv(home, { NO_COLOR: '1' }) });
       let err = '';
       p.stderr.on('data', (b) => (err += b));
       p.on('close', (code) => resolve({ code, err }));

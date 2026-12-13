@@ -1,0 +1,5 @@
+# Keep LF everywhere so Windows checkouts match what tests and tools expect.
+* text=auto eol=lf
+*.png binary
+*.tgz binary
+*.vsix binary

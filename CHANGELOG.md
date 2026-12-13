@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Windows support, tested in CI (`windows-latest` × Node 20/22). DevForge can now run `npm test` and other `.cmd`/`.bat` programs on Windows. It finds them on PATH only, never in the repo directory, and runs them through a quoted `cmd.exe` wrapper. Arguments containing characters `cmd.exe` would interpret are refused.
+- Cross-platform build and test scripts: no `chmod`, `rm -rf` or shell glob expansion.
+
+### Security
+- Command risk checks normalise the program name: `curl.exe`, `PowerShell.EXE` and `rm.exe` were classified as moderate instead of high. Windows commands such as `del`, `rd`, `robocopy`, `reg`, `certutil`, `runas` and `mshta` are now covered.
+- Sensitive-file patterns match case-insensitively. On Windows and macOS, `.ENV` or `Secrets/` previously got past `.env` and `secrets/**`.
+- On Windows, user-supplied paths are canonicalised with the native realpath, so 8.3 short names and trailing dots resolve to the real file. Alternate-data-stream paths (`.env::$DATA`) are refused.
+
 ## [0.1.3] — 2026-12-12
 
 ### Fixed

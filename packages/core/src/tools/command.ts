@@ -50,16 +50,21 @@ interface Rule {
   why: string;
 }
 
-const first = (argv: string[]): string => (argv[0] ?? '').replace(/^.*[\\/]/, '').toLowerCase();
+/** Program name without directory or Windows executable suffix, so `/usr/bin/curl` and `curl.EXE` both classify as `curl`. */
+const first = (argv: string[]): string =>
+  (argv[0] ?? '')
+    .replace(/^.*[\\/]/, '')
+    .toLowerCase()
+    .replace(/\.(exe|com|cmd|bat|ps1)$/, '');
 const sub = (argv: string[], i = 1): string => (argv[i] ?? '').toLowerCase();
 const has = (argv: string[], ...flags: string[]): boolean => argv.some((a) => flags.includes(a));
 
 const RULES: Rule[] = [
   // ---- high risk (checked first)
-  { risk: 'high', test: (a) => ['sudo', 'su', 'doas', 'pkexec'].includes(first(a)), why: 'privilege escalation' },
-  { risk: 'high', test: (a) => ['rm', 'rmdir', 'shred', 'dd', 'mkfs', 'chmod', 'chown', 'chgrp', 'mv'].includes(first(a)), why: 'deletes/moves files or changes permissions' },
-  { risk: 'high', test: (a) => ['curl', 'wget', 'nc', 'ncat', 'scp', 'ssh', 'rsync', 'ftp'].includes(first(a)), why: 'network transfer' },
-  { risk: 'high', test: (a) => ['sh', 'bash', 'zsh', 'fish', 'pwsh', 'powershell', 'cmd', 'eval', 'xargs', 'env'].includes(first(a)), why: 'arbitrary command interpreter' },
+  { risk: 'high', test: (a) => ['sudo', 'su', 'doas', 'pkexec', 'runas', 'gsudo'].includes(first(a)), why: 'privilege escalation' },
+  { risk: 'high', test: (a) => ['rm', 'rmdir', 'shred', 'dd', 'mkfs', 'chmod', 'chown', 'chgrp', 'mv', 'del', 'erase', 'rd', 'move', 'format', 'icacls', 'takeown', 'attrib', 'cacls', 'robocopy', 'reg', 'diskpart', 'cipher'].includes(first(a)), why: 'deletes/moves files or changes permissions' },
+  { risk: 'high', test: (a) => ['curl', 'wget', 'nc', 'ncat', 'scp', 'ssh', 'rsync', 'ftp', 'sftp', 'tftp', 'certutil', 'bitsadmin'].includes(first(a)), why: 'network transfer' },
+  { risk: 'high', test: (a) => ['sh', 'bash', 'zsh', 'fish', 'pwsh', 'powershell', 'cmd', 'eval', 'xargs', 'env', 'wsl', 'wscript', 'cscript', 'mshta', 'rundll32', 'regsvr32', 'start', 'schtasks'].includes(first(a)), why: 'arbitrary command interpreter' },
   { risk: 'high', test: (a) => first(a) === 'git' && ['push', 'reset', 'rebase', 'clean', 'filter-branch', 'filter-repo', 'gc', 'prune', 'update-ref', 'reflog'].includes(sub(a)), why: 'rewrites or publishes git history' },
   { risk: 'high', test: (a) => first(a) === 'git' && sub(a) === 'branch' && has(a, '-d', '-D', '--delete'), why: 'deletes a branch' },
   { risk: 'high', test: (a) => first(a) === 'git' && sub(a) === 'checkout' && has(a, '--', '.', '-f', '--force'), why: 'may discard uncommitted changes' },
@@ -71,7 +76,7 @@ const RULES: Rule[] = [
   { risk: 'high', test: (a) => ['npm', 'pnpm', 'yarn'].includes(first(a)) && ['publish', 'unpublish', 'deprecate', 'owner', 'token', 'login', 'adduser'].includes(sub(a)), why: 'publishes packages or changes registry credentials' },
   // ---- low risk: read-only inspection
   { risk: 'low', test: (a) => first(a) === 'git' && ['status', 'diff', 'log', 'show', 'blame', 'ls-files', 'rev-parse', 'remote'].includes(sub(a)) && !has(a, 'add', 'remove', 'set-url', 'rename'), why: 'read-only git inspection' },
-  { risk: 'low', test: (a) => ['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'pwd', 'echo', 'which', 'file', 'stat', 'tree'].includes(first(a)), why: 'read-only inspection' },
+  { risk: 'low', test: (a) => ['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'pwd', 'echo', 'which', 'file', 'stat', 'tree', 'dir', 'type', 'where', 'findstr'].includes(first(a)), why: 'read-only inspection' },
   { risk: 'low', test: (a) => first(a) === 'terraform' && ['validate', 'fmt', 'version', 'providers', 'show', 'output'].includes(sub(a)) && !(sub(a) === 'fmt' && !has(a, '-check')), why: 'read-only terraform check' },
   { risk: 'low', test: (a) => first(a) === 'kubectl' && ['get', 'describe', 'logs', 'top', 'version', 'explain', 'api-resources'].includes(sub(a)), why: 'read-only Kubernetes inspection' },
 ];

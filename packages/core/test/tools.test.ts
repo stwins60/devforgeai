@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyCommand, matchesAllowlist, parseCommand } from '../src/tools/command.js';
 import { decide, runCommand, scrubEnv } from '../src/tools/executor.js';
+import { planSpawn, resolveWindowsProgram } from '../src/tools/spawn-plan.js';
 import { LocalStore } from '../src/storage/store.js';
 import { DevForgeError } from '../src/errors.js';
 import { config, makeRepo, tempDir } from './helpers.js';
@@ -116,4 +117,45 @@ test('dry run never executes', async () => {
   const r = await runCommand({ ...c, command: 'node -e "require(\'fs\').writeFileSync(\'x\',\'1\')"', dryRun: true });
   assert.equal(r.exitCode, null);
   assert.match(r.approval, /dry-run/);
+});
+
+test('risk classification sees through Windows executable suffixes and covers Windows commands', () => {
+  for (const cmd of ['curl.exe', 'CURL.EXE', 'powershell.exe', 'cmd.exe', 'rm.exe', 'del', 'rd', 'robocopy', 'certutil', 'reg', 'runas', 'wsl', 'mshta']) {
+    assert.equal(classifyCommand([cmd, 'x']).risk, 'high', cmd);
+  }
+  assert.equal(classifyCommand(['git.exe', 'push']).risk, 'high');
+  assert.equal(classifyCommand(['npm.cmd', 'publish']).risk, 'high');
+  assert.equal(classifyCommand(['npm.cmd', 'test']).risk, 'moderate');
+  assert.equal(classifyCommand(['findstr', 'TODO', 'a.ts']).risk, 'low');
+});
+
+test('planSpawn: POSIX runs argv directly', () => {
+  assert.deepEqual(planSpawn(['npm', 'test'], { platform: 'linux', env: {}, cwd: '/r' }), { file: 'npm', args: ['test'], windowsVerbatimArguments: false });
+});
+
+test('planSpawn: Windows resolves on PATH only, wraps batch files in cmd.exe and refuses cmd metacharacters', () => {
+  const files = new Set(['C:\\node\\npm.cmd', 'C:\\node\\node.exe', 'C:\\repo\\npm.cmd', 'C:\\repo\\tools\\run.exe']);
+  const opts = { platform: 'win32' as const, env: { Path: 'C:\\node;relative\\dir', PATHEXT: '.COM;.EXE;.BAT;.CMD', ComSpec: 'C:\\Windows\\system32\\cmd.exe' }, cwd: 'C:\\repo', isFile: (p: string) => files.has(p) };
+  // PATH lookup is case-insensitive (Path) and never falls back to the repo directory, which holds a planted npm.cmd.
+  assert.equal(resolveWindowsProgram('npm', opts), 'C:\\node\\npm.cmd');
+  assert.equal(resolveWindowsProgram('npm', { ...opts, env: { ...opts.env, Path: '' } }), undefined);
+  assert.equal(resolveWindowsProgram('./tools/run', opts), 'C:\\repo\\tools\\run.exe', 'explicit relative paths resolve against cwd');
+
+  assert.deepEqual(planSpawn(['node', '-e', '1'], opts), { file: 'C:\\node\\node.exe', args: ['-e', '1'], windowsVerbatimArguments: false });
+  const npm = planSpawn(['npm', 'test', '--', '--grep=login flow'], opts);
+  assert.equal(npm.file, 'C:\\Windows\\system32\\cmd.exe');
+  assert.deepEqual(npm.args, ['/d', '/v:off', '/s', '/c', '""C:\\node\\npm.cmd" "test" "--" "--grep=login flow""']);
+  assert.equal(npm.windowsVerbatimArguments, true);
+
+  for (const bad of ['a&calc', '%PATH%', '!x!', 'a"b', 'a^b', 'a|b', '(x)', 'a>b']) {
+    assert.throws(() => planSpawn(['npm', 'test', bad], opts), (e: DevForgeError) => e.code === 'permission_denied', bad);
+  }
+  assert.throws(() => planSpawn(['nope'], opts), (e: DevForgeError) => e.code === 'not_found');
+});
+
+test('runCommand starts npm on every platform (a .cmd shim on Windows)', async () => {
+  const c = ctx((cfg) => (cfg.permissions.allowedCommands = ['npm --version']));
+  const r = await runCommand({ ...c, command: 'npm --version' });
+  assert.equal(r.exitCode, 0, r.stderr);
+  assert.match(r.stdout.trim(), /^\d+\.\d+\.\d+/);
 });

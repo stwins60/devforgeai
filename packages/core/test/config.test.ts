@@ -81,5 +81,6 @@ test('setUserProvider: validates and writes only to the user config', async () =
   const text = readFileSync(r.path, 'utf8');
   assert.match(text, /provider: azure/);
   assert.match(text, /base_url: https:\/\/r\.openai\.azure\.com/);
-  assert.equal(statSync(r.path).mode & 0o777, 0o600);
+  // Windows has no POSIX mode bits (the file inherits the user profile's ACL).
+  if (process.platform !== 'win32') assert.equal(statSync(r.path).mode & 0o777, 0o600);
 });

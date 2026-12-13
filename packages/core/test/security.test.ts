@@ -53,3 +53,9 @@ test('glob semantics', () => {
   assert.ok(globToRegExp('docs/**/*.md').test('docs/c.md'));
   assert.ok(globToRegExp('tmp/').test('tmp/file'));
 });
+
+test('sensitive files match case-insensitively (Windows and macOS filesystems)', () => {
+  const m = new SensitiveFileMatcher();
+  for (const p of ['.ENV', 'app/.Env.Local', 'certs/Server.PEM', 'Secrets/db.txt', 'infra/PROD.TFSTATE', 'config/Credentials.json']) assert.ok(m.isSensitive(p), p);
+  assert.ok(!m.isSensitive('.ENV.EXAMPLE'), 'example files stay allowed');
+});

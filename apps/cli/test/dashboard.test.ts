@@ -8,11 +8,18 @@ import { fileURLToPath } from 'node:url';
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'index.js');
 
+/** Minimal env for a spawned CLI, plus what Windows needs to start processes (SystemRoot, PATHEXT…). */
+function cliEnv(home: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, DEVFORGE_HOME: home, ...extra };
+  for (const k of ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'SystemDrive']) if (process.env[k]) env[k] = process.env[k];
+  return env;
+}
+
 test('devforge dashboard --json --no-open serves the API with the printed token, then stops on SIGINT', async () => {
   const home = mkdtempSync(join(tmpdir(), 'devforge-dash-'));
   const child = spawn(process.execPath, [BIN, '--json', 'dashboard', '--no-open'], {
     cwd: home,
-    env: { PATH: process.env.PATH, HOME: home, DEVFORGE_HOME: home },
+    env: cliEnv(home),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   try {
@@ -43,7 +50,9 @@ test('devforge dashboard --json --no-open serves the API with the printed token,
     assert.equal(j.totals.projects, 0);
     const exited = new Promise<number | null>((resolve) => child.on('exit', resolve));
     child.kill('SIGINT');
-    assert.equal(await exited, 0);
+    const code = await exited;
+    // Windows has no SIGINT delivery between processes: kill() terminates it, so only check that it stopped.
+    if (process.platform !== 'win32') assert.equal(code, 0);
   } finally {
     child.kill('SIGKILL');
   }
@@ -53,7 +62,7 @@ test('devforge dashboard rejects an invalid port with a usage error', async () =
   const home = mkdtempSync(join(tmpdir(), 'devforge-dash-'));
   const child = spawn(process.execPath, [BIN, 'dashboard', '--no-open', '--port', '99999'], {
     cwd: home,
-    env: { PATH: process.env.PATH, HOME: home, DEVFORGE_HOME: home },
+    env: cliEnv(home),
   });
   const code = await new Promise<number | null>((resolve) => child.on('exit', resolve));
   assert.equal(code, 2);

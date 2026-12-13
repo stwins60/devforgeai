@@ -4,7 +4,7 @@
 //
 //   npm run build && node scripts/pack-cli.mjs        → release/devforge-ai-<version>.tgz
 import { build } from 'esbuild';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +77,9 @@ Providers: Anthropic, OpenAI, Azure AI Foundry, Groq, Gemini and any OpenAI-comp
 Full documentation, security model and source: https://github.com/stwins60/devforgeai
 `,
 );
-execFileSync('chmod', ['+x', join(out, 'dist/src/index.js')]);
-const tgz = execFileSync('npm', ['pack', '--silent', '--pack-destination', join(repo, 'release')], { cwd: out, encoding: 'utf8' }).trim();
+chmodSync(join(out, 'dist/src/index.js'), 0o755);
+// npm is npm.cmd on Windows, which only runs through a shell; the arguments here are fixed paths, quoted.
+const win = process.platform === 'win32';
+const packArgs = ['pack', '--silent', '--pack-destination', win ? `"${join(repo, 'release')}"` : join(repo, 'release')];
+const tgz = execFileSync('npm', packArgs, { cwd: out, encoding: 'utf8', shell: win }).trim();
 console.log(join(repo, 'release', tgz));

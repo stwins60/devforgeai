@@ -37,12 +37,14 @@ export const BUILTIN_SENSITIVE_PATTERNS: readonly string[] = [
   '**/.htpasswd',
 ];
 
-const ALLOWED_EXAMPLES = /(^|\/)\.env\.(example|sample|template)$/;
+const ALLOWED_EXAMPLES = /(^|\/)\.env\.(example|sample|template)$/i;
 
 export class SensitiveFileMatcher {
   private readonly regexes: RegExp[];
   constructor(extraPatterns: readonly string[] = []) {
-    this.regexes = [...BUILTIN_SENSITIVE_PATTERNS, ...extraPatterns].map((p) => globToRegExp(p));
+    // Case-insensitive everywhere: on Windows and macOS `.ENV` or `Secrets/` is the same file as `.env` or `secrets/`.
+    // Over-excluding on a case-sensitive Linux filesystem is the safe direction.
+    this.regexes = [...BUILTIN_SENSITIVE_PATTERNS, ...extraPatterns].map((p) => new RegExp(globToRegExp(p).source, 'i'));
   }
   /** `relPath` must be repository-relative with forward slashes. */
   isSensitive(relPath: string): boolean {

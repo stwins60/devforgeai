@@ -43,10 +43,17 @@ export function resolveWorkspace(cwd: string): Workspace {
  */
 export function safeResolve(root: string, userPath: string): { abs: string; rel: string } {
   if (userPath.includes('\0')) throw new DevForgeError('path_outside_workspace', 'Path contains a NUL byte.');
+  // Windows: `name:stream` (NTFS alternate data streams, e.g. `.env::$DATA`) would read a file under a name
+  // that no sensitive-file pattern matches. A colon is only legal as a drive designator (`C:`).
+  if (process.platform === 'win32' && userPath.replace(/^[A-Za-z]:/, '').includes(':')) {
+    throw new DevForgeError('path_outside_workspace', `Path contains ":" (alternate data stream): ${userPath}`);
+  }
   const candidate = isAbsolute(userPath) ? userPath : resolve(root, userPath);
   let real: string;
   try {
-    real = realpathSync(candidate);
+    // The native realpath canonicalises what Windows treats as aliases: 8.3 short names (ENV~1),
+    // trailing dots/spaces (".env."), and letter case. The checks below then see the real name.
+    real = realpathSync.native(candidate);
   } catch {
     throw new DevForgeError('not_found', `File not found: ${userPath}`);
   }
@@ -55,7 +62,7 @@ export function safeResolve(root: string, userPath: string): { abs: string; rel:
   // would wrongly reject in-workspace files.
   let realRoot: string;
   try {
-    realRoot = realpathSync(root);
+    realRoot = realpathSync.native(root);
   } catch {
     throw new DevForgeError('not_found', `Workspace root not found: ${root}`);
   }
