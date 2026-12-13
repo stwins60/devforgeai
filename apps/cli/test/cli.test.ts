@@ -10,7 +10,7 @@ const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'index.js
 
 /** Minimal env for a spawned CLI, plus what Windows needs to start processes (SystemRoot, PATHEXT…). */
 function cliEnv(home: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, DEVFORGE_HOME: home, ...extra };
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, DEVFORGE_HOME: home, DEVFORGE_CREDENTIAL_STORE: 'file', ...extra };
   for (const k of ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'SystemDrive']) if (process.env[k]) env[k] = process.env[k];
   return env;
 }

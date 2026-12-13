@@ -262,7 +262,7 @@ test('CLI: devforge login → sync → logout against the platform', { skip: !ex
     id: 'ses_20261210_cccccccc', projectId: pid, kind: 'explain', title: 'Explain the cache layer', createdAt: at, updatedAt: at, provider: 'mock', model: 'm', promptVersion: 'v',
     policy: { mode: 'guided', level: 3, maxLevel: 6, reasons: [] }, messages: [{ role: 'user', content: 'TOP-SECRET-QUESTION', at }], context: { included: [], excluded: [] }, events: [], usage: { inputTokens: 0, outputTokens: 0 }, skills: [],
   }));
-  const env = { ...process.env, DEVFORGE_HOME: home, CI: '1' };
+  const env = { ...process.env, DEVFORGE_HOME: home, DEVFORGE_CREDENTIAL_STORE: 'file', CI: '1' };
 
   const cli = (args) => new Promise((resolve) => {
     const p = spawn(process.execPath, [CLI, ...args], { env });

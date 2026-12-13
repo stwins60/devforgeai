@@ -11,6 +11,7 @@ export * from './context/workspace.js';
 export * from './context/engine.js';
 export * from './security/secrets.js';
 export * from './security/sensitive-files.js';
+export * from './security/acl.js';
 export * from './providers/types.js';
 export * from './providers/registry.js';
 export * from './providers/mock.js';

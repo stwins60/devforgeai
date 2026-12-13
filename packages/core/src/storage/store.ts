@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import type { Mode } from '../assistance/modes.js';
 import { devforgeHome } from '../config/paths.js';
 import { DevForgeError } from '../errors.js';
+import { restrictDirToUser } from '../security/acl.js';
 
 /* ------------------------------------------------------------------ types */
 
@@ -156,6 +157,7 @@ export class LocalStore {
     } catch {
       /* best effort on filesystems without POSIX modes */
     }
+    restrictDirToUser(home);
   }
 
   private projectDir(projectId: string): string {

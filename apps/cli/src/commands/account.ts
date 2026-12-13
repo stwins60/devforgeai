@@ -12,7 +12,7 @@ import {
   type Evidence,
   type Session,
 } from '@devforge/core';
-import { deleteCredentials, readCredentials, validatePlatformUrl, writeCredentials, type Credentials } from '../credentials.js';
+import { credentialsPath, deleteCredentials, readCredentials, validatePlatformUrl, writeCredentials, type Credentials } from '../credentials.js';
 import { openBrowser } from './dashboard.js';
 import { c, info, isInteractive, printJson, type GlobalOptions } from '../ui.js';
 
@@ -177,9 +177,12 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
             await call(url, '/api/v1/auth/revoke', { token: existing.token }).catch(() => undefined);
           }
           const creds: Credentials = { url, token: r.data.accessToken, email: r.data.user.email, createdAt: new Date().toISOString() };
-          writeCredentials(creds);
-          if (o.json) printJson({ loggedIn: true, email: creds.email, url });
-          else info(c.green(`✓ Logged in as ${creds.email}.`) + ` Run ${c.cyan('devforge sync')} to upload your progress.`);
+          const where = writeCredentials(creds);
+          if (o.json) printJson({ loggedIn: true, email: creds.email, url, tokenStore: where });
+          else {
+            info(c.green(`✓ Logged in as ${creds.email}.`) + ` Run ${c.cyan('devforge sync')} to upload your progress.`);
+            info(c.dim(where === 'file' ? `  Token saved in ${credentialsPath()} (mode 0600).` : `  Token saved in the OS ${where}.`));
+          }
           return;
         }
         const err = r.data.error;

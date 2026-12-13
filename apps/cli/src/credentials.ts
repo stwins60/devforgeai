@@ -1,10 +1,12 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { devforgeHome, DevForgeError } from '@devforge/core';
+import { detectKeychain, type Keychain, type KeychainKind } from './keychain.js';
 
 /**
- * Platform login credentials. Kept in their own 0600 file under DEVFORGE_HOME — never in config.yaml —
- * and never sent anywhere except the platform URL they were issued by.
+ * Platform login credentials. Metadata lives in its own 0600 file under DEVFORGE_HOME — never in
+ * config.yaml. The token itself goes to the OS keychain when one works (DEVFORGE_CREDENTIAL_STORE=auto,
+ * the default), else stays in that file. It is never sent anywhere except the platform that issued it.
  */
 export interface Credentials {
   url: string;
@@ -13,35 +15,104 @@ export interface Credentials {
   createdAt: string;
 }
 
+interface StoredCredentials {
+  url: string;
+  email: string;
+  createdAt: string;
+  token?: string;
+  tokenStore?: 'file' | KeychainKind;
+  /** Windows DPAPI ciphertext (only decryptable by this Windows user). */
+  tokenProtected?: string;
+}
+
 export function credentialsPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(devforgeHome(env), 'credentials.json');
 }
 
-export function readCredentials(): Credentials | null {
+/** DEVFORGE_CREDENTIAL_STORE: auto (default) | keychain (required) | file. */
+function storeMode(env: NodeJS.ProcessEnv = process.env): 'auto' | 'keychain' | 'file' {
+  const v = (env.DEVFORGE_CREDENTIAL_STORE ?? 'auto').toLowerCase();
+  if (v === 'auto' || v === 'keychain' || v === 'file') return v;
+  throw new DevForgeError('config_invalid', `DEVFORGE_CREDENTIAL_STORE must be auto, keychain or file (got "${v}").`);
+}
+
+let keychainOverride: Keychain | null | undefined;
+/** Tests inject a fake keychain (null = none available). */
+export function setKeychainForTests(k: Keychain | null | undefined): void {
+  keychainOverride = k;
+}
+const keychain = (): Keychain | undefined => (keychainOverride === undefined ? detectKeychain() : keychainOverride ?? undefined);
+
+function readStored(): StoredCredentials | null {
   const p = credentialsPath();
   if (!existsSync(p)) return null;
   try {
-    const c = JSON.parse(readFileSync(p, 'utf8')) as Partial<Credentials>;
-    if (typeof c.url === 'string' && typeof c.token === 'string' && typeof c.email === 'string') return c as Credentials;
+    const c = JSON.parse(readFileSync(p, 'utf8')) as Partial<StoredCredentials>;
+    if (typeof c.url === 'string' && typeof c.email === 'string') return c as StoredCredentials;
   } catch {
     /* fall through */
   }
   throw new DevForgeError('config_invalid', `Unreadable credentials file ${p}.`, 'Run `devforge logout` then `devforge login`.');
 }
 
-export function writeCredentials(c: Credentials): void {
+export function readCredentials(): Credentials | null {
+  const s = readStored();
+  if (!s) return null;
+  let token: string | null | undefined = s.token;
+  if (s.tokenStore && s.tokenStore !== 'file') {
+    const k = keychain();
+    token = k && k.kind === s.tokenStore ? k.get(s.url, s.tokenProtected) : null;
+    if (!token) throw new DevForgeError('not_authenticated', `Your login token could not be read from the ${s.tokenStore}.`, 'Run `devforge login --force`.');
+  }
+  if (typeof token !== 'string') throw new DevForgeError('config_invalid', `Unreadable credentials file ${credentialsPath()}.`, 'Run `devforge logout` then `devforge login`.');
+  return { url: s.url, email: s.email, createdAt: s.createdAt, token };
+}
+
+function writeStored(s: StoredCredentials): void {
   const dir = devforgeHome();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const p = credentialsPath();
   const tmp = `${p}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(c, null, 2) + '\n', { mode: 0o600 });
+  writeFileSync(tmp, JSON.stringify(s, null, 2) + '\n', { mode: 0o600 });
   chmodSync(tmp, 0o600);
   renameSync(tmp, p);
+}
+
+/** Save credentials. Returns where the token went ('file' or the keychain kind). */
+export function writeCredentials(c: Credentials): 'file' | KeychainKind {
+  const mode = storeMode();
+  const base = { url: c.url, email: c.email, createdAt: c.createdAt };
+  if (mode !== 'file') {
+    const k = keychain();
+    if (k) {
+      try {
+        const opaque = k.set(c.url, c.token);
+        // Read back before trusting it (a locked or broken keychain may accept writes silently).
+        if (k.get(c.url, opaque || undefined) === c.token) {
+          writeStored({ ...base, tokenStore: k.kind, ...(opaque ? { tokenProtected: opaque } : {}) });
+          return k.kind;
+        }
+        k.delete(c.url);
+      } catch (e) {
+        if (mode === 'keychain') throw new DevForgeError('config_invalid', `Could not store the token in the OS keychain: ${(e as Error).message}`);
+      }
+    } else if (mode === 'keychain') {
+      throw new DevForgeError('config_invalid', 'DEVFORGE_CREDENTIAL_STORE=keychain, but no OS keychain is available here.', 'macOS Keychain, Linux secret-tool with a D-Bus session, or Windows DPAPI.');
+    }
+  }
+  writeStored({ ...base, token: c.token, tokenStore: 'file' });
+  return 'file';
 }
 
 export function deleteCredentials(): boolean {
   const p = credentialsPath();
   if (!existsSync(p)) return false;
+  try {
+    const s = readStored();
+    if (s?.tokenStore && s.tokenStore !== 'file') keychain()?.delete(s.url);
+  } catch {
+    /* delete the file regardless */
+  }
   rmSync(p);
   return true;
 }

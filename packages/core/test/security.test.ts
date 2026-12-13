@@ -59,3 +59,12 @@ test('sensitive files match case-insensitively (Windows and macOS filesystems)',
   for (const p of ['.ENV', 'app/.Env.Local', 'certs/Server.PEM', 'Secrets/db.txt', 'infra/PROD.TFSTATE', 'config/Credentials.json']) assert.ok(m.isSensitive(p), p);
   assert.ok(!m.isSensitive('.ENV.EXAMPLE'), 'example files stay allowed');
 });
+
+test('Windows ACL plan: current user only, no inheritance, icacls by absolute path', async () => {
+  const { windowsAclArgs, restrictDirToUser } = await import('../src/security/acl.js');
+  const plan = windowsAclArgs('C:\\Users\\dev\\.devforge', { USERNAME: 'dev', USERDOMAIN: 'CORP', SystemRoot: 'C:\\Windows' })!;
+  assert.match(plan.file, /System32.icacls\.exe$/);
+  assert.deepEqual(plan.args, ['C:\\Users\\dev\\.devforge', '/inheritance:r', '/grant:r', 'CORP\\dev:(OI)(CI)F', '/Q']);
+  assert.equal(windowsAclArgs('x', { USERNAME: 'a"b' }), undefined);
+  assert.equal(restrictDirToUser('/tmp', 'linux'), false, 'no-op off Windows');
+});
