@@ -1,5 +1,6 @@
 import { LEVEL_NAMES, type EngineEvent, type InteractionResult, type AssistanceLevel } from '@devforge/core';
 import { c, info, type GlobalOptions } from './ui.js';
+import { fenceKind, highlightCodeLine, highlightDiffLine, type FenceKind } from './highlight.js';
 
 /**
  * Lightweight streaming renderer: colours fenced code and headings line-by-line without
@@ -8,6 +9,8 @@ import { c, info, type GlobalOptions } from './ui.js';
 export class StreamRenderer {
   private buf = '';
   private inFence = false;
+  private fence: FenceKind = 'plain';
+  private readonly colour = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR && process.env.TERM !== 'dumb';
 
   write(text: string): void {
     this.buf += text;
@@ -25,12 +28,17 @@ export class StreamRenderer {
   }
 
   private line(l: string): void {
-    if (/^\s{0,3}(```|~~~)/.test(l)) {
+    const fenceMatch = /^\s{0,3}(```|~~~)(.*)$/.exec(l);
+    if (fenceMatch) {
       this.inFence = !this.inFence;
+      this.fence = this.inFence ? fenceKind(fenceMatch[2] ?? '') : 'plain';
       process.stdout.write(c.dim(l) + '\n');
       return;
     }
-    if (this.inFence) process.stdout.write(c.cyan(l) + '\n');
+    if (this.inFence) {
+      const out = !this.colour ? l : this.fence === 'diff' ? highlightDiffLine(l) : this.fence === 'code' ? highlightCodeLine(l) : c.cyan(l);
+      process.stdout.write(out + '\n');
+    }
     else if (/^#{1,6} /.test(l)) process.stdout.write(c.bold(l) + '\n');
     else if (/^> \[DevForge\]/.test(l)) process.stdout.write(c.yellow(l) + '\n');
     else process.stdout.write(l.replace(/`([^`]+)`/g, (_m, g: string) => c.cyan(g)) + '\n');
