@@ -83,7 +83,7 @@ Exact details are in [`IMPLEMENTATION_STATUS.md`](docs/development/IMPLEMENTATIO
 Requirements: **Node ≥ 18.18** (20 or 22 LTS recommended) and **git**.
 
 ```bash
-npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.1.3/devforge-ai-0.1.3.tgz
+npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.2.0/devforge-ai-0.2.0.tgz
 ```
 
 Or from source:

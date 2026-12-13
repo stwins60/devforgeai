@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-13
+
 ### Added
 - **Agent loop** (`devforge agent`). The model explores the repo with read-only tools (list, read, search) that use the same exclusions and redaction as context, then answers. It may propose a patch. `devforge apply` applies it under the `file_write` permission after snapshotting the files to a checkpoint; `devforge undo` restores them.
 - **Skills taxonomy.** Skills now have categories and parents. You can add your own in `~/.devforge/skills.yaml` or `.devforge/skills.yaml`. `devforge skills --taxonomy` lists them; `--infer` shows which skills a repository exercises (from dependencies, build files, CI and tests) and why.

@@ -3,7 +3,7 @@ import { publicUrl } from './config';
 export const REPO_URL = 'https://github.com/stwins60/devforgeai';
 
 /** Latest published CLI release (GitHub Release asset built by .github/workflows/release.yml). Bump on release. */
-export const CLI_VERSION = '0.1.3';
+export const CLI_VERSION = '0.2.0';
 
 /** One-line install from the GitHub Release (no clone, no npm account). Keep in sync with README "Quick start". */
 export const INSTALL_COMMANDS = `npm install -g ${REPO_URL}/releases/download/v${CLI_VERSION}/devforge-ai-${CLI_VERSION}.tgz
