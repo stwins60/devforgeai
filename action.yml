@@ -9,7 +9,7 @@ branding:
 #
 #   - uses: actions/checkout@v4
 #     with: { fetch-depth: 0 }
-#   - uses: stwins60/devforgeai@v0.2.0
+#   - uses: stwins60/devforgeai@v0.3.0
 #     with:
 #       provider: anthropic
 #       model: claude-opus-5-5
@@ -46,7 +46,7 @@ inputs:
   version:
     description: devforge-ai version to install from npm. Defaults to the version of this action.
     required: false
-    default: '0.2.0'
+    default: '0.3.0'
   working-directory:
     description: Repository directory to review.
     required: false

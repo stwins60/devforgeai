@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-14
+
 ### Added
 - **Profiles** (`devforge profile list|show|create|use|env|delete`, global `--profile`, `DEVFORGE_PROFILE`). Each profile is a separate identity on the same machine, with its own settings, platform login, synced org policy, sessions and evidence. Pick one per terminal (`eval "$(devforge profile env work)"`), per command (`--profile work`), or as the default for new terminals (`profile use`). Your existing `~/.devforge` is the `default` profile, so nothing moves.
 - **Settings from the command line:** `devforge config keys|get|set|unset [--project]`. Values are typed (`true`, `20`, `[npm test]`), the whole file is validated before it is written, comments are kept, and credential-like values are refused.

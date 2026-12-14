@@ -5,7 +5,7 @@ stdout, can write more reports to files, and sets the exit code from `--fail-on`
 gate on it. For GitHub there is a ready-made Action: see [GITHUB.md](GITHUB.md).
 
 ```bash
-npm install -g devforge-ai@0.2.0
+npm install -g devforge-ai@0.3.0
 devforge --provider anthropic --model claude-opus-5-5 review --ci --branch origin/main \
   --format json --fail-on high \
   --output junit=reports/devforge-junit.xml \
@@ -42,7 +42,7 @@ All the reports come from **one** model call.
    environment, never from a file, and never printed.
 3. **Only on change requests, only from trusted sources.** Each run is a paid model call. Do not expose
    the key to builds of untrusted forks.
-4. **Pin the version** you have reviewed (`devforge-ai@0.2.0`); releases are published from GitHub
+4. **Pin the version** you have reviewed (`devforge-ai@0.3.0`); releases are published from GitHub
    Actions with npm provenance (`npm audit signatures` verifies it).
 
 Sensitive files (`.env`, keys, `*.tfstate`, …) are removed from the diff and secrets are redacted before
@@ -63,7 +63,7 @@ pipeline {
       when { changeRequest() }
       steps {
         sh 'git fetch --no-tags origin "+refs/heads/${CHANGE_TARGET}:refs/remotes/origin/${CHANGE_TARGET}"'
-        sh 'npm install -g devforge-ai@0.2.0'
+        sh 'npm install -g devforge-ai@0.3.0'
         withCredentials([string(credentialsId: 'anthropic-api-key', variable: 'ANTHROPIC_API_KEY')]) {
           sh '''
             mkdir -p reports
@@ -104,7 +104,7 @@ devforge-review:
     GIT_DEPTH: 0
   script:
     - git fetch --no-tags origin "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
-    - npm install -g devforge-ai@0.2.0
+    - npm install -g devforge-ai@0.3.0
     - mkdir -p reports
     - >
       devforge --provider anthropic --model claude-opus-5-5 review --ci
@@ -141,7 +141,7 @@ steps:
   - task: NodeTool@0
     inputs:
       versionSpec: '22.x'
-  - script: npm install -g devforge-ai@0.2.0
+  - script: npm install -g devforge-ai@0.3.0
     displayName: Install DevForge
   - script: |
       set -o pipefail
@@ -184,7 +184,7 @@ pipelines:
             depth: full
           script:
             - git fetch --no-tags origin "+refs/heads/$BITBUCKET_PR_DESTINATION_BRANCH:refs/remotes/origin/$BITBUCKET_PR_DESTINATION_BRANCH"
-            - npm install -g devforge-ai@0.2.0
+            - npm install -g devforge-ai@0.3.0
             - mkdir -p test-results
             - >
               devforge --provider anthropic --model claude-opus-5-5 review --ci
@@ -213,7 +213,7 @@ jobs:
           command: |
             base="${DEVFORGE_BASE:-main}"
             git fetch --no-tags origin "+refs/heads/$base:refs/remotes/origin/$base"
-            npm install -g devforge-ai@0.2.0
+            npm install -g devforge-ai@0.3.0
             mkdir -p reports
             devforge --provider anthropic --model claude-opus-5-5 review --ci --branch "origin/$base" \
               --format markdown --fail-on high --output junit=reports/devforge-junit.xml > reports/devforge-review.md
@@ -240,7 +240,7 @@ The recipe is the same everywhere:
 
 ```bash
 git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
-npm install -g devforge-ai@0.2.0
+npm install -g devforge-ai@0.3.0
 devforge --provider "$PROVIDER" --model "$MODEL" review --ci --branch "origin/$BASE" \
   --format markdown --fail-on high --output junit=devforge-junit.xml > devforge-review.md
 ```

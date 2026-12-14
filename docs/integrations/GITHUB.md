@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: stwins60/devforgeai@v0.2.0
+      - uses: stwins60/devforgeai@v0.3.0
         with:
           provider: anthropic
           model: claude-opus-5-5
@@ -61,7 +61,7 @@ Outputs: `findings` (count), `sarif`, `json`, `markdown`, `junit` (file paths), 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install -g devforge-ai@0.2.0
+      - run: npm install -g devforge-ai@0.3.0
       - name: Review the pull request diff
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

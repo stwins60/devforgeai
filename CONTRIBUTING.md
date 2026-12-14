@@ -82,7 +82,7 @@ Pushing a `v*` tag runs `release.yml` on its own.
 - **Then, from CI.** Preferred: trusted publishing, which needs no stored secret. On npmjs.com go to `devforge-ai` → Settings → Trusted publisher → GitHub Actions and enter repository `stwins60/devforgeai` and workflow `release.yml`. Then set the repository **variable** `NPM_TRUSTED_PUBLISHING` to `true` (Settings → Secrets and variables → Actions → Variables). The alternative is a repository **secret** `NPM_TOKEN`: a granular token with publish rights for `devforge-ai` only.
 - With neither configured, npm publishing is skipped. Users can still install from the GitHub Release:
   ```bash
-  npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.2.0/devforge-ai-0.2.0.tgz
+  npm install -g https://github.com/stwins60/devforgeai/releases/download/v0.3.0/devforge-ai-0.3.0.tgz
   ```
 - The VS Code extension goes to the Marketplace only when the `VSCE_PAT` secret is set (publisher `devforge`).
 

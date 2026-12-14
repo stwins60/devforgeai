@@ -60,7 +60,7 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 | **CLI** (`devforge`) | Ask, hint, explain, review diffs (also for CI: SARIF, JUnit, GitLab Code Quality), switch between profiles, run tests through a permission system, verify understanding, see your skills, take hands-off assessments, refresh fading skills, run an agent that proposes patches (with checkpoints and undo), draft ADRs and postmortems, serve MCP | [`apps/cli`](apps/cli) |
 | **VS Code extension** | Mentor sidebar, explain/review selection, explain the error under the cursor, hints, diff-preview-then-apply, opt-in inline completions (level 5+) | [`apps/vscode-extension`](apps/vscode-extension) |
 | **Web platform** | Landing page, sign up / log in / log out, CLI device login, synced dashboard, settings and preferences applied by `devforge sync`, organisations (shared policy, opt-in anonymous insights) | [`apps/platform`](apps/platform) |
-| **GitHub Action** | `uses: stwins60/devforgeai@v0.2.0`: PR review with code scanning, one updating PR comment and a job summary | [`action.yml`](action.yml) |
+| **GitHub Action** | `uses: stwins60/devforgeai@v0.3.0`: PR review with code scanning, one updating PR comment and a job summary | [`action.yml`](action.yml) |
 | **Local dashboard** | Zero-dependency, token-protected view of `~/.devforge` on 127.0.0.1 | [`apps/web`](apps/web) |
 | **Core engine** | Shared by everything above: policy, output guard, context engine, secret redaction, providers, tool execution, storage, verification, competency | [`packages/core`](packages/core) |
 
@@ -256,7 +256,7 @@ the policy synced from the web belongs to the account that synced it.
 ```yaml
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - uses: stwins60/devforgeai@v0.2.0
+      - uses: stwins60/devforgeai@v0.3.0
         with: { provider: anthropic, model: claude-opus-5-5 }
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
