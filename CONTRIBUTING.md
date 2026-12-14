@@ -58,7 +58,9 @@ npm install -g ./release/devforge-ai-<version>.tgz       # try it like a user wo
 1. Describe the changes under `## [Unreleased]` in `CHANGELOG.md` (the release refuses an empty section).
 2. **Actions → cut-release → Run workflow** on `main`, choosing `patch`, `minor` or `major` (or an exact version).
 
-`cut-release` runs `scripts/bump-version.mjs`. The script sets the version in `apps/cli`, the VS Code extension, the lockfile, the platform's install snippet and the install URLs in the docs, and moves `[Unreleased]` under the new version. The workflow then runs the tests, pushes a `Release vX.Y.Z` commit and tag to `main`, and calls `release.yml`. That workflow tests again, packs and smoke-installs the CLI, and creates a GitHub Release with the tarball, the `.vsix` and the changelog section as notes. It then publishes to npm (with provenance) and to the VS Code Marketplace when those are configured. Steps that are already done are skipped, so a failed run can be re-run.
+`cut-release` runs `scripts/bump-version.mjs`. The script sets the version in `apps/cli`, the VS Code extension, the lockfile, the platform's install snippet, the install URLs and pins in the docs, and the GitHub Action (`action.yml` installs the `devforge-ai` version of its own tag, and examples reference `stwins60/devforgeai@vX.Y.Z`), and moves `[Unreleased]` under the new version. The workflow then runs the tests, pushes a `Release vX.Y.Z` commit and tag to `main`, and calls `release.yml`. That workflow tests again, packs and smoke-installs the CLI, and creates a GitHub Release with the tarball, the `.vsix` and the changelog section as notes. It then publishes to npm (with provenance) and to the VS Code Marketplace when those are configured. Steps that are already done are skipped, so a failed run can be re-run.
+
+The Action is usable from the tag as soon as the release exists. Listing it on the GitHub Marketplace is a manual step: edit the GitHub Release and tick *Publish this Action to the GitHub Marketplace*.
 
 If branch protection stops Actions from pushing to `main`, do the same locally:
 

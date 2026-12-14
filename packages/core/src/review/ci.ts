@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { extractJson } from '../knowledge/verification.js';
 import { complete, type AIProvider } from '../providers/types.js';
@@ -94,4 +95,82 @@ export function toMarkdown(summary: string, findings: readonly Finding[], meta: 
     `<sub>${meta.provider}/${meta.model} · AI review of the diff; findings are suggestions, not verified results.</sub>`,
     '',
   ].join('\n');
+}
+
+export const CI_FORMATS = ['sarif', 'json', 'markdown', 'junit', 'codequality'] as const;
+export type CiFormat = (typeof CI_FORMATS)[number];
+
+export interface CiReport {
+  summary: string;
+  findings: readonly Finding[];
+  dropped: number;
+  reviewed: readonly string[];
+  excluded: readonly { path: string; reason: string }[];
+  meta: { version: string; model: string; provider: string };
+}
+
+const xml = (s: string) =>
+  s
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+/**
+ * JUnit XML (Jenkins, Azure Pipelines, CircleCI, GitLab test reports, Bitbucket). One test case per finding;
+ * findings at or above failOn are failures, the rest are recorded as passing cases with the finding in
+ * system-out. With no findings, a single passing case so the report is never empty.
+ */
+export function toJunit(findings: readonly Finding[], failOn: Severity | 'none', meta: { model: string; provider: string }): string {
+  const limit = failOn === 'none' ? -1 : SEVERITIES.indexOf(failOn);
+  const failing = (f: Finding) => SEVERITIES.indexOf(f.severity) <= limit;
+  const cases = findings.length
+    ? findings.map((f) => {
+        const name = xml(`[${f.severity}] ${f.file}${f.line ? `:${f.line}` : ''} ${f.title}`);
+        const body = xml(`${f.title}${f.detail ? `\n\n${f.detail}` : ''}\n\n(confidence: ${f.confidence}; ${meta.provider}/${meta.model}; AI review, not a verified result)`);
+        return failing(f)
+          ? `    <testcase classname="devforge.review.${f.severity}" name="${name}" file="${xml(f.file)}"><failure type="${f.severity}" message="${xml(f.title)}">${body}</failure></testcase>`
+          : `    <testcase classname="devforge.review.${f.severity}" name="${name}" file="${xml(f.file)}"><system-out>${body}</system-out></testcase>`;
+      })
+    : ['    <testcase classname="devforge.review" name="No findings"/>'];
+  const failures = findings.filter(failing).length;
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuites name="DevForge AI review" tests="${cases.length}" failures="${failures}">`,
+    `  <testsuite name="devforge-review" tests="${cases.length}" failures="${failures}" errors="0" skipped="0">`,
+    ...cases,
+    '  </testsuite>',
+    '</testsuites>',
+    '',
+  ].join('\n');
+}
+
+const CQ_SEVERITY: Record<Severity, string> = { critical: 'blocker', high: 'critical', medium: 'major', low: 'minor', info: 'info' };
+
+/** GitLab Code Quality report (artifacts:reports:codequality), shown inline in merge requests. */
+export function toCodeQuality(findings: readonly Finding[]): object[] {
+  return findings.map((f) => ({
+    description: f.title,
+    check_name: `devforge/${f.severity}`,
+    fingerprint: createHash('sha256').update(`${f.severity}|${f.file}|${f.line ?? 0}|${f.title}`).digest('hex'),
+    severity: CQ_SEVERITY[f.severity],
+    location: { path: f.file, lines: { begin: f.line ?? 1 } },
+  }));
+}
+
+/** Render a CI review in one format. Every format is built from the same single model call. */
+export function renderCiReport(format: CiFormat, r: CiReport, failOn: Severity | 'none'): string {
+  switch (format) {
+    case 'sarif':
+      return JSON.stringify(toSarif(r.findings, r.meta), null, 2) + '\n';
+    case 'json':
+      return JSON.stringify({ ...r.meta, summary: r.summary, findings: r.findings, droppedOutsideDiff: r.dropped, reviewed: r.reviewed, excluded: r.excluded }, null, 2) + '\n';
+    case 'markdown':
+      return toMarkdown(r.summary, r.findings, r.meta);
+    case 'junit':
+      return toJunit(r.findings, failOn, r.meta);
+    case 'codequality':
+      return JSON.stringify(toCodeQuality(r.findings), null, 2) + '\n';
+  }
 }

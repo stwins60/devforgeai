@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { Command, CommanderError } from 'commander';
-import { DevForgeError, ExitCode, PROMPT_VERSION } from '@devforge/core';
+import { DevForgeError, ExitCode, PROMPT_VERSION, activeProfile } from '@devforge/core';
 import { registerAssistCommands, chatLoop } from './commands/assist.js';
 import { registerLearnCommands } from './commands/learn.js';
 import { registerProjectCommands } from './commands/project.js';
@@ -13,6 +13,7 @@ import { registerAssessCommands } from './commands/assess.js';
 import { registerAgentCommands } from './commands/agent.js';
 import { registerMcpCommands } from './commands/mcp.js';
 import { registerDocCommands } from './commands/docs.js';
+import { registerProfileCommands } from './commands/profile.js';
 import { c, isInteractive, type GlobalOptions } from './ui.js';
 import { CLI_VERSION } from './version.js';
 
@@ -26,13 +27,22 @@ program
   .option('--json', 'machine-readable JSON output on stdout (implies --non-interactive)')
   .option('--non-interactive', 'never prompt; unapproved actions are denied')
   .option('-C, --cwd <dir>', 'repository directory (default: current directory)')
+  .option('-P, --profile <name>', 'use this profile for this command (see `devforge profile`)')
   .option('--provider <id>', 'AI provider for this invocation')
   .option('--model <model>', 'model for this invocation')
   .option('-m, --mode <mode>', 'assistance mode for this invocation')
   .option('-v, --verbose', 'show policy reasoning, context selection and derivations')
   .option('--dry-run', 'show what would be sent or executed without doing it')
   .showHelpAfterError('(run `devforge --help` for usage)')
-  .exitOverride();
+  .exitOverride()
+  .hook('preAction', () => {
+    // --profile applies to everything this process does, including code that reads DEVFORGE_PROFILE directly.
+    const p = program.opts<GlobalOptions>().profile;
+    if (p !== undefined) {
+      process.env.DEVFORGE_PROFILE = p;
+      activeProfile(); // validate now: unknown profile → clear error before any work
+    }
+  });
 
 const opts = (): GlobalOptions => {
   const o = program.opts<GlobalOptions>();
@@ -51,6 +61,7 @@ registerAssessCommands(program, opts);
 registerAgentCommands(program, opts);
 registerMcpCommands(program, opts, VERSION);
 registerDocCommands(program, opts);
+registerProfileCommands(program, opts);
 
 program
   .command('version')

@@ -5,6 +5,7 @@ export interface GlobalOptions {
   json?: boolean;
   nonInteractive?: boolean;
   cwd?: string;
+  profile?: string;
   provider?: string;
   model?: string;
   mode?: string;

@@ -1,11 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { DevForgeError } from '../errors.js';
 import { PROVIDER_PRESETS } from '../providers/presets.js';
 import { containsSecret } from '../security/secrets.js';
 import { ConfigFileSchema, ProviderIdSchema, type ProviderId } from './schema.js';
-import { projectConfigPath, userConfigPath } from './paths.js';
+import { projectConfigPath, userConfigPath, writeFileAtomic } from './paths.js';
 import { resolveConfig } from './loader.js';
 
 /**
@@ -85,7 +84,6 @@ export function setUserProvider(sel: ProviderSelection, env: NodeJS.ProcessEnv =
   };
   const next = { version: 1, ...existing, ai };
   ConfigFileSchema.parse(next);
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(path, stringifyYaml(next), { mode: 0o600 });
+  writeFileAtomic(path, stringifyYaml(next), 0o600);
   return { path, ai, keyEnv: sel.apiKeyEnv ?? preset.keyEnv };
 }

@@ -17,13 +17,17 @@ Last reviewed: 2026-12-13 (P1 and P2 built; unreleased).
 
 8. **VS Code in a real window**: run the extension (including inline completions) in VS Code itself; publish to the Marketplace (needs publisher `devforge` and `VSCE_PAT`).
 9. **Real OS keychain backends**: exercise macOS Keychain, Linux Secret Service and Windows DPAPI on real machines (tests use fake runners).
-10. **GitHub App** posting PR review comments (today: `devforge review --ci` + an Actions recipe that uploads SARIF).
+10. **GitHub App** posting inline PR review comments (today: the DevForge Action uploads SARIF and keeps one summary comment).
 11. **Remote sandboxes** for assessments and the debugging simulator (today: local temp directories, validators run with normal command policy).
 12. **Full-screen TUI** (Ink or similar), if wanted: the CLI has streaming output with ANSI syntax and diff highlighting, without a new dependency.
 13. **Organisations**: email invites, more than one organisation per user, audit log of policy changes, SSO.
+14. **Profile switcher in VS Code and the dashboard** (today they follow `DEVFORGE_PROFILE` or the saved default).
+15. **CI templates as packages**: a GitLab CI/CD component and an Azure DevOps task, and running the CI.md pipelines in a test matrix.
+16. **Floating Action tag** (`v0` → latest 0.x) moved by `cut-release`, so users can follow minor releases.
 
 ## Done
 
+- **Profiles, settings and CI integrations (unreleased)**: `devforge profile` (per-terminal profiles), `devforge config get|set|unset|keys`, web preferences applied by sync, `review --ci` JUnit / GitLab Code Quality / `--output`, the GitHub Action, and CI.md pipelines for Jenkins, GitLab, Azure Pipelines, Bitbucket and CircleCI.
 - **Published to npm**: `devforge-ai@0.2.0` (2026-12-13, with provenance); site and README install with `npm install -g devforge-ai`.
 - **P1/P2 (released in 0.2.0)**:
   - Agent loop: read/search tools, patch proposals, checkpoints, `devforge apply` and `devforge undo`.

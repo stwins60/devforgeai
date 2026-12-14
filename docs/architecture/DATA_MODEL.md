@@ -4,10 +4,21 @@
 
 Root: `$DEVFORGE_HOME` (default `~/.devforge`), created with mode `0700`; files written `0600` via write-to-temp + rename.
 
+The root is also the **default profile's** home. Named profiles (`devforge profile create work`) have the
+same layout under `profiles/<name>/`. The active profile is `DEVFORGE_PROFILE` (per terminal, also set by
+`--profile`), else the name in `active-profile`, else `default`. The locally installed `org-policy.yaml`
+stays in the root and applies to every profile; the synced org policy, credentials, config and history
+are per profile.
+
 ```
 ~/.devforge/
-├── config.yaml              # user-global config (no secrets)
-├── org-policy.yaml          # optional, locked ceilings (stand-in for managed policy)
+├── active-profile           # saved default profile for new terminals (`devforge profile use`)
+├── org-policy.yaml          # optional, locked ceilings for every profile (or $DEVFORGE_ORG_POLICY)
+├── profiles/
+│   └── <name>/              # a named profile: same files as below, except org-policy.yaml
+├── config.yaml              # user-global config of the default profile (no secrets)
+├── credentials.json         # platform login (token in the OS keychain where available)
+├── org-policy.synced.yaml   # org policy from the web platform (per profile: it belongs to an account)
 ├── state.json               # { modeByProject: {<projectId>: mode}, lastSessionByProject: {...} }
 ├── audit.jsonl              # append-only tool/permission decisions
 └── projects/

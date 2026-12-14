@@ -9,7 +9,11 @@ import {
   WEB_SETTINGS_PROVIDERS,
   isAzureEndpoint,
   modelProviderMismatch,
+  preferenceEntries,
   readUserProvider,
+  setSettings,
+  userConfigPath,
+  validateWebPreferences,
   removeSyncedOrgPolicy,
   setUserProvider,
   syncedOrgPolicyPath,
@@ -127,11 +131,47 @@ function describeOrg(o: OrgOutcome): string | undefined {
   }
 }
 
-async function applyRemoteSettings(url: string, token: string, dryRun: boolean): Promise<SettingsOutcome> {
-  const r = await call<{ settings: RemoteSettings | null }>(url, '/api/v1/settings', { method: 'GET', token });
-  if (r.status === 404) return { status: 'unavailable' };
+type PreferencesOutcome =
+  | { status: 'none' | 'unavailable' | 'unchanged' }
+  | { status: 'applied' | 'would_apply'; changed: string[] }
+  | { status: 'rejected'; reason: string };
+
+/** Personal preferences from the web Settings page: only the whitelisted keys, re-validated here. */
+function applyRemotePreferences(raw: unknown, dryRun: boolean): PreferencesOutcome {
+  if (raw === undefined) return { status: 'unavailable' }; // older platform
+  if (raw === null) return { status: 'none' };
+  const v = validateWebPreferences(raw);
+  if (!v.ok) return { status: 'rejected', reason: v.error };
+  const entries = preferenceEntries(v.value);
+  if (!entries.length) return { status: 'none' };
+  const changed = setSettings(userConfigPath(), entries, 'user', dryRun);
+  if (!changed.length) return { status: 'unchanged' };
+  return { status: dryRun ? 'would_apply' : 'applied', changed: changed.map((k) => `${k}=${entries.find(([e]) => e === k)![1]}`) };
+}
+
+function describePreferences(o: PreferencesOutcome): string | null {
+  switch (o.status) {
+    case 'applied':
+      return c.green('✓ Applied preferences: ') + o.changed.join(', ') + c.dim(` → ${userConfigPath()}`);
+    case 'would_apply':
+      return 'Would apply preferences: ' + o.changed.join(', ');
+    case 'rejected':
+      return c.yellow(`Ignored preferences from the platform: ${o.reason}.`);
+    default:
+      return null;
+  }
+}
+
+async function fetchRemoteSettings(url: string, token: string): Promise<{ status: number; settings?: RemoteSettings | null; preferences?: unknown }> {
+  const r = await call<{ settings: RemoteSettings | null; preferences?: unknown }>(url, '/api/v1/settings', { method: 'GET', token });
+  if (r.status === 404) return { status: 404 };
   if (r.status !== 200) throw new DevForgeError('platform_error', r.data.message ?? `Fetching settings failed (HTTP ${r.status}).`);
-  const s = r.data.settings;
+  return { status: 200, settings: r.data.settings, preferences: r.data.preferences };
+}
+
+function applyRemoteSettings(url: string, remote: Awaited<ReturnType<typeof fetchRemoteSettings>>, dryRun: boolean): SettingsOutcome {
+  if (remote.status === 404) return { status: 'unavailable' };
+  const s = remote.settings;
   if (!s) return { status: 'none' };
   if (!(WEB_SETTINGS_PROVIDERS as readonly string[]).includes(s.provider)) return { status: 'rejected', reason: `unsupported provider "${String(s.provider)}"` };
   if (typeof s.model !== 'string' || !MODEL_ID_PATTERN.test(s.model)) return { status: 'rejected', reason: 'invalid model id' };
@@ -180,7 +220,7 @@ function describeSettings(o: SettingsOutcome): string | null {
       return (
         (o.status === 'applied' ? c.green('✓ Applied model settings: ') : 'Would apply model settings: ') +
         `${o.provider}/${o.model}${o.baseUrl ? ` at ${o.baseUrl}` : ''}${o.previous ? c.dim(` (was ${o.previous})`) : ''}` +
-        (o.status === 'applied' ? c.dim(' → ~/.devforge/config.yaml. Check: devforge provider show') : '')
+        (o.status === 'applied' ? c.dim(` → ${userConfigPath()}. Check: devforge provider show`) : '')
       );
   }
 }
@@ -282,7 +322,7 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
     .command('sync')
     .description('Upload your local sessions and competency evidence to your web account')
     .option('--include-transcripts', 'also upload conversation text (default: metadata only)')
-    .option('--no-settings', "don't apply the provider/model chosen on the web Settings page")
+    .option('--no-settings', "don't apply the provider/model and preferences chosen on the web Settings page")
     .action(async (cmd: { includeTranscripts?: boolean; settings: boolean }) => {
       const o = opts();
       const creds = readCredentials();
@@ -297,15 +337,19 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
 
       const summary = { url: creds.url, projects: projects.length, sessions: sessions.length, evidence: evidence.length, transcripts: Boolean(cmd.includeTranscripts) };
       if (o.dryRun) {
-        const settings = cmd.settings ? await applyRemoteSettings(creds.url, creds.token, true) : null;
+        const remote = cmd.settings ? await fetchRemoteSettings(creds.url, creds.token) : null;
+        const settings = remote ? applyRemoteSettings(creds.url, remote, true) : null;
+        const preferences = remote ? applyRemotePreferences(remote.status === 404 ? undefined : remote.preferences, true) : null;
         const org = await syncOrgPolicy(creds.url, creds.token, true);
-        if (o.json) printJson({ dryRun: true, ...summary, settings, org });
+        if (o.json) printJson({ dryRun: true, ...summary, settings, preferences, org });
         else {
           const ol = describeOrg(org);
           if (ol) info(ol);
           info(`Would upload ${plural(summary.projects, 'project')}, ${plural(summary.sessions, 'session')} (${summary.transcripts ? 'with' : 'without'} transcripts) and ${plural(summary.evidence, 'evidence record')} to ${creds.url}.`);
           const line = settings && describeSettings(settings);
           if (line) info(line);
+          const pl = preferences && describePreferences(preferences);
+          if (pl) info(pl);
           for (const h of syncHints(summary, settings)) info(h);
         }
         return;
@@ -322,9 +366,11 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
         if (r.status === 401) throw new DevForgeError('not_authenticated', 'Your login was revoked or has expired.', 'Run `devforge login --force`.');
         if (r.status !== 200) throw new DevForgeError('platform_error', r.data.message ?? `Sync failed (HTTP ${r.status}).`);
       }
-      const settings = cmd.settings ? await applyRemoteSettings(creds.url, creds.token, false) : null;
+      const remote = cmd.settings ? await fetchRemoteSettings(creds.url, creds.token) : null;
+      const settings = remote ? applyRemoteSettings(creds.url, remote, false) : null;
+      const preferences = remote ? applyRemotePreferences(remote.status === 404 ? undefined : remote.preferences, false) : null;
       const org = await syncOrgPolicy(creds.url, creds.token, false);
-      if (o.json) printJson({ synced: true, ...summary, settings, org });
+      if (o.json) printJson({ synced: true, ...summary, settings, preferences, org });
       else {
         const ol = describeOrg(org);
         if (ol) info(ol);
@@ -334,6 +380,8 @@ export function registerAccountCommands(program: Command, opts: Opts): void {
         );
         const line = settings && describeSettings(settings);
         if (line) info(line);
+        const pl = preferences && describePreferences(preferences);
+        if (pl) info(pl);
         for (const h of syncHints(summary, settings)) info(h);
       }
     });

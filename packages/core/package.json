@@ -21,6 +21,10 @@
     "./policy": {
       "types": "./dist/src/config/org-policy.d.ts",
       "default": "./dist/src/config/org-policy.js"
+    },
+    "./preferences": {
+      "types": "./dist/src/config/web-preferences.d.ts",
+      "default": "./dist/src/config/web-preferences.js"
     }
   },
   "scripts": {

@@ -484,3 +484,148 @@ test('sync applies the organisation policy (validated, strictest-wins) and remov
     server.close();
   }
 });
+
+test('review --ci --output: several formats from one run (JUnit, GitLab Code Quality, Markdown); bad specs are usage errors', () => {
+  const { run, root } = setup();
+  writeFileSync(join(root, 'src', 'auth.ts'), 'export function login(user: string) { return eval(user); }\n');
+  const out = join(root, 'reports');
+  const r = run('--provider', 'mock', 'review', '--ci', '--format', 'sarif', '--fail-on', 'medium',
+    '--output', `junit=${join(out, 'junit.xml')}`, '--output', `codequality=${join(out, 'cq.json')}`, '--output', `markdown:${join(out, 'review.md')}`);
+  assert.equal(r.code, 1, 'medium finding fails at --fail-on medium');
+  assert.equal((JSON.parse(r.stdout) as { version: string }).version, '2.1.0', 'stdout still has --format');
+  const junit = readFileSync(join(out, 'junit.xml'), 'utf8');
+  assert.match(junit, /<testsuites name="DevForge AI review" tests="1" failures="1">/);
+  assert.match(junit, /<testcase classname="devforge.review.medium" name="\[medium\] src\/auth.ts:1 [^"]*" file="src\/auth.ts"><failure type="medium"/);
+  const cq = JSON.parse(readFileSync(join(out, 'cq.json'), 'utf8')) as { severity: string; location: { path: string; lines: { begin: number } }; fingerprint: string }[];
+  assert.equal(cq.length, 1);
+  assert.equal(cq[0]!.severity, 'major');
+  assert.deepEqual(cq[0]!.location, { path: 'src/auth.ts', lines: { begin: 1 } });
+  assert.match(cq[0]!.fingerprint, /^[0-9a-f]{64}$/);
+  assert.match(readFileSync(join(out, 'review.md'), 'utf8'), /### DevForge AI review/);
+  // Below the threshold: recorded, not a failure.
+  const pass = run('--provider', 'mock', 'review', '--ci', '--format', 'junit', '--fail-on', 'high');
+  assert.equal(pass.code, 0);
+  assert.match(pass.stdout, /failures="0"/);
+  assert.match(pass.stdout, /<system-out>/);
+  assert.equal(run('--provider', 'mock', 'review', '--ci', '--output', 'pdf=x.pdf').code, 2);
+  assert.equal(run('--provider', 'mock', 'review', '--ci', '--output', 'junit').code, 2);
+  assert.equal(run('--provider', 'mock', 'review', '--ci', '--output', 'junit=a.xml', '--output', 'sarif=a.xml').code, 2);
+  assert.equal(run('--provider', 'mock', 'review', '--output', 'junit=a.xml').code, 2, '--output needs --ci');
+});
+
+test('profiles: separate config per profile, --profile and DEVFORGE_PROFILE pick one, saved default for new terminals, safe delete', () => {
+  const { root, home, run } = setup();
+  const withEnv = (env: Record<string, string>, ...args: string[]) => {
+    const r = spawnSync(process.execPath, [BIN, ...args], { cwd: root, encoding: 'utf8', env: cliEnv(home, { NO_COLOR: '1', ...env }) });
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+  };
+  assert.equal(run('profile', 'create', 'work').code, 0);
+  assert.equal(run('profile', 'create', 'work').code, 2, 'duplicate');
+  assert.equal(run('profile', 'create', 'Bad Name').code, 2);
+  assert.equal(run('config', 'set', 'assistance.default_mode', 'learning').code, 0);
+  assert.equal(run('profile', 'create', 'home', '--from', 'default').code, 0);
+  assert.equal(run('--profile', 'work', 'config', 'set', 'assistance.default_mode', 'pair').code, 0);
+  assert.equal(run('config', 'get', 'assistance.default_mode').stdout.trim(), 'learning', 'default profile untouched');
+  assert.equal(run('--profile', 'home', 'config', 'get', 'assistance.default_mode').stdout.trim(), 'learning', '--from copied settings');
+  assert.equal(withEnv({ DEVFORGE_PROFILE: 'work' }, 'config', 'get', 'assistance.default_mode').stdout.trim(), 'pair');
+  assert.ok(existsSync(join(home, 'profiles', 'work', 'config.yaml')));
+  // Saved default; the env var (this terminal) still wins.
+  assert.equal(run('profile', 'use', 'work').code, 0);
+  const shown = JSON.parse(run('--json', 'profile', 'show').stdout) as { name: string; source: string };
+  assert.deepEqual([shown.name, shown.source], ['work', 'file']);
+  assert.equal((JSON.parse(withEnv({ DEVFORGE_PROFILE: 'home' }, '--json', 'profile', 'show').stdout) as { name: string }).name, 'home');
+  assert.equal(run('profile', 'env', 'home', '--shell', 'sh').stdout.trim(), 'export DEVFORGE_PROFILE=home');
+  assert.equal(run('profile', 'env', 'home', '--shell', 'powershell').stdout.trim(), '$env:DEVFORGE_PROFILE = "home"');
+  const list = JSON.parse(run('--json', 'profile', 'list').stdout) as { name: string; active: boolean }[];
+  assert.deepEqual(list.map((p) => [p.name, p.active]), [['default', false], ['home', false], ['work', true]]);
+  // Sessions are per profile.
+  assert.equal(run('--provider', 'mock', 'ask', 'what is auth?').code, 0);
+  assert.equal((JSON.parse(run('--json', 'history').stdout) as unknown[]).length, 1);
+  assert.equal((JSON.parse(run('--profile', 'default', '--json', 'history').stdout) as unknown[]).length, 0);
+  // Unknown profile, deleting the active / default / logged-in profile are refused.
+  assert.equal(run('--profile', 'nope', 'history').code, 1);
+  assert.equal(run('profile', 'delete', 'work', '--yes').code, 2);
+  assert.equal(run('profile', 'delete', 'default', '--yes').code, 2);
+  writeFileSync(join(home, 'profiles', 'home', 'credentials.json'), JSON.stringify({ url: 'https://x.example', email: 'h@example.com', token: 't', tokenStore: 'file', createdAt: '' }));
+  assert.equal(run('profile', 'delete', 'home', '--yes').code, 2, 'logged in: log out first');
+  assert.equal(run('profile', 'delete', 'home').code, 5, 'non-interactive delete needs --yes');
+  assert.equal(run('profile', 'use', 'default').code, 0);
+  assert.equal(run('profile', 'delete', 'work', '--yes').code, 0);
+  assert.ok(!existsSync(join(home, 'profiles', 'work')));
+});
+
+test('config get/set/unset/keys: typed values, validated, secrets refused, personal keys stay out of the repo, comments kept', () => {
+  const { run, root, home } = setup();
+  assert.equal(run('config', 'set', 'permissions.allowed_commands', '[npm test, make lint]').code, 0);
+  assert.deepEqual(JSON.parse(run('--json', 'config', 'get', 'permissions.allowed_commands').stdout).value, ['npm test', 'make lint']);
+  assert.equal(run('config', 'set', 'context.max_files', '80').code, 0);
+  assert.equal(JSON.parse(run('--json', 'config', 'get', 'context.max_files').stdout).value, 80);
+  assert.equal(run('config', 'set', 'context.max_files', 'lots').code, 3);
+  assert.equal(run('config', 'set', 'assistance.default_level', '9').code, 3);
+  assert.equal(run('config', 'set', 'no.such_key', '1').code, 2);
+  const secret = run('config', 'set', 'ai.api_key_env', 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH');
+  assert.equal(secret.code, 3);
+  assert.ok(!readFileSync(join(home, 'config.yaml'), 'utf8').includes('sk-ant'));
+  assert.equal(run('config', 'unset', 'context.max_files').code, 0);
+  assert.equal(JSON.parse(run('--json', 'config', 'unset', 'context.max_files').stdout).removed, false);
+  assert.ok(!/^context:/m.test(readFileSync(join(home, 'config.yaml'), 'utf8')), 'empty section removed');
+  // Project config: needs init, keeps its comments, refuses personal (data.*) keys.
+  assert.equal(run('config', 'set', '--project', 'assistance.default_mode', 'learning').code, 1);
+  run('init');
+  assert.equal(run('config', 'set', '--project', 'assistance.default_mode', 'learning').code, 0);
+  const projectCfg = readFileSync(join(root, '.devforge', 'config.yaml'), 'utf8');
+  assert.match(projectCfg, /^# DevForge project configuration/);
+  assert.match(projectCfg, /default_mode: learning/);
+  assert.equal(run('config', 'set', '--project', 'data.session_retention_days', '5').code, 2);
+  const keys = JSON.parse(run('--json', 'config', 'keys').stdout) as { key: string; type: string }[];
+  assert.ok(keys.some((k) => k.key === 'assistance.default_mode' && k.type.includes('learning')));
+});
+
+test('sync applies web preferences (whitelisted keys, re-validated), leaves unset ones alone', async () => {
+  const { createServer } = await import('node:http');
+  const { spawn } = await import('node:child_process');
+  let preferences: unknown = { defaultMode: 'learning', defaultLevel: 2, verification: null, sessionRetentionDays: 90, updatedAt: '' };
+  const server = createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/api/v1/settings') return res.end(JSON.stringify({ settings: null, preferences }));
+    if (req.url === '/api/v1/org') return res.end(JSON.stringify({ org: null, policy: null, policyUpdatedAt: null }));
+    if (req.url === '/api/v1/sync') return req.resume().on('end', () => res.end('{"ok":true}'));
+    res.statusCode = 404;
+    res.end('{}');
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const home = mkdtempSync(join(tmpdir(), 'devforge-home-'));
+  writeFileSync(join(home, 'credentials.json'), JSON.stringify({ url, token: 'dfp_test', email: 't@example.com', createdAt: '' }), { mode: 0o600 });
+  writeFileSync(join(home, 'config.yaml'), 'version: 1\nlearning:\n  verification: off # mine\n');
+  const root = repo({ 'a.txt': 'a\n' });
+  const run = (...args: string[]) =>
+    new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+      const p = spawn(process.execPath, [BIN, ...args], { cwd: root, env: cliEnv(home, { NO_COLOR: '1' }) });
+      let stdout = '';
+      let stderr = '';
+      p.stdout.on('data', (b) => (stdout += b));
+      p.stderr.on('data', (b) => (stderr += b));
+      p.on('close', (code) => resolve({ code, stdout, stderr }));
+    });
+  try {
+    const dry = await run('--dry-run', '--json', 'sync');
+    assert.equal(dry.code, 0, dry.stderr);
+    assert.equal((JSON.parse(dry.stdout) as { preferences: { status: string } }).preferences.status, 'would_apply');
+    assert.doesNotMatch(readFileSync(join(home, 'config.yaml'), 'utf8'), /default_mode/, 'dry run writes nothing');
+    const first = await run('--json', 'sync');
+    assert.equal(first.code, 0, first.stderr);
+    const p = (JSON.parse(first.stdout) as { preferences: { status: string; changed: string[] } }).preferences;
+    assert.equal(p.status, 'applied');
+    assert.deepEqual(p.changed, ['assistance.default_mode=learning', 'assistance.default_level=2', 'data.session_retention_days=90']);
+    const cfg = readFileSync(join(home, 'config.yaml'), 'utf8');
+    assert.match(cfg, /verification: off # mine/, 'unset web value leaves the local one (and its comment)');
+    assert.match(cfg, /default_mode: learning/);
+    assert.equal((JSON.parse((await run('--json', 'sync')).stdout) as { preferences: { status: string } }).preferences.status, 'unchanged');
+    preferences = { defaultMode: 'assessment', defaultLevel: null, verification: null, sessionRetentionDays: null };
+    const bad = JSON.parse((await run('--json', 'sync')).stdout) as { preferences: { status: string } };
+    assert.equal(bad.preferences.status, 'rejected');
+  } finally {
+    server.close();
+  }
+});

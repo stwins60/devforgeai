@@ -1,0 +1,155 @@
+name: DevForge AI review
+description: AI code review of a pull request diff with DevForge AI. SARIF for code scanning, a PR comment, JSON/JUnit reports.
+author: DevForge AI
+branding:
+  icon: check-circle
+  color: orange
+
+# Usage (pin the release you have reviewed; pass your provider key as a secret via env):
+#
+#   - uses: actions/checkout@v4
+#     with: { fetch-depth: 0 }
+#   - uses: stwins60/devforgeai@v0.2.0
+#     with:
+#       provider: anthropic
+#       model: claude-opus-5-5
+#     env:
+#       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+#
+# Permissions: contents: read; security-events: write (upload-sarif); pull-requests: write (comment).
+
+inputs:
+  provider:
+    description: AI provider (anthropic, openai, azure, groq, gemini, openai-compatible). Empty = the repository's .devforge/config.yaml.
+    required: false
+    default: ''
+  model:
+    description: Model id for the provider. Empty = the provider default / repository config.
+    required: false
+    default: ''
+  base:
+    description: Branch to diff against. Empty = the pull request's base branch.
+    required: false
+    default: ''
+  fail-on:
+    description: Fail the step when a finding is at or above this severity (critical, high, medium, low, info, none).
+    required: false
+    default: high
+  upload-sarif:
+    description: Upload findings to GitHub code scanning (needs security-events write).
+    required: false
+    default: 'true'
+  comment:
+    description: Post (or update) a summary comment on the pull request (needs pull-requests write).
+    required: false
+    default: 'true'
+  version:
+    description: devforge-ai version to install from npm. Defaults to the version of this action.
+    required: false
+    default: '0.2.0'
+  working-directory:
+    description: Repository directory to review.
+    required: false
+    default: '.'
+
+outputs:
+  findings:
+    description: Number of findings.
+    value: ${{ steps.review.outputs.findings }}
+  sarif:
+    description: Path of the SARIF report.
+    value: ${{ steps.review.outputs.sarif }}
+  json:
+    description: Path of the JSON report.
+    value: ${{ steps.review.outputs.json }}
+  markdown:
+    description: Path of the Markdown summary.
+    value: ${{ steps.review.outputs.markdown }}
+  junit:
+    description: Path of the JUnit XML report.
+    value: ${{ steps.review.outputs.junit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install devforge-ai
+      shell: bash
+      env:
+        DF_VERSION: ${{ inputs.version }}
+      run: |
+        if ! [[ "$DF_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::version must be x.y.z"; exit 2; fi
+        npm install -g "devforge-ai@$DF_VERSION" --no-fund --no-audit
+        devforge --version
+
+    - name: Review the diff
+      id: review
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DF_PROVIDER: ${{ inputs.provider }}
+        DF_MODEL: ${{ inputs.model }}
+        DF_BASE: ${{ inputs.base || github.base_ref }}
+        DF_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -uo pipefail
+        if [ -z "$DF_BASE" ]; then echo "::error::No base branch: run on pull_request or set the 'base' input."; exit 2; fi
+        if ! [[ "$DF_BASE" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$DF_BASE" == -* ]]; then echo "::error::Unexpected base branch name."; exit 2; fi
+        # The merge-base needs history: fetch the base branch, and unshallow a shallow checkout.
+        if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then git fetch --no-tags --quiet --unshallow origin || true; fi
+        git fetch --no-tags --quiet origin "+refs/heads/$DF_BASE:refs/remotes/origin/$DF_BASE"
+        out="$RUNNER_TEMP/devforge"
+        mkdir -p "$out"
+        args=()
+        [ -n "$DF_PROVIDER" ] && args+=(--provider "$DF_PROVIDER")
+        [ -n "$DF_MODEL" ] && args+=(--model "$DF_MODEL")
+        # One model call, every format.
+        devforge ${args[@]+"${args[@]}"} review --ci --branch "origin/$DF_BASE" --fail-on "$DF_FAIL_ON" --format json \
+          --output "sarif=$out/devforge.sarif" --output "markdown=$out/devforge-review.md" --output "junit=$out/devforge-junit.xml" \
+          > "$out/devforge.json"
+        code=$?
+        if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then echo "::error::devforge review failed (exit $code)"; exit "$code"; fi
+        {
+          echo "exit=$code"
+          echo "findings=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).findings.length)' "$out/devforge.json")"
+          echo "sarif=$out/devforge.sarif"
+          echo "json=$out/devforge.json"
+          echo "markdown=$out/devforge-review.md"
+          echo "junit=$out/devforge-junit.xml"
+        } >> "$GITHUB_OUTPUT"
+        cat "$out/devforge-review.md" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload SARIF
+      if: inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.review.outputs.sarif }}
+        category: devforge
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event.pull_request.number
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        BODY: ${{ steps.review.outputs.markdown }}
+      run: |
+        # Update this action's previous comment (found by its heading) instead of adding one per push.
+        id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+          --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("### DevForge AI review"))) | .id' | tail -n 1)
+        if [ -n "$id" ]; then gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -F "body=@$BODY" > /dev/null
+        else gh pr comment "$PR" --body-file "$BODY"; fi
+
+    - name: Apply fail-on
+      if: steps.review.outputs.exit == '1'
+      shell: bash
+      env:
+        DF_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error::DevForge found issues at or above '$DF_FAIL_ON'. See the review summary."
+        exit 1

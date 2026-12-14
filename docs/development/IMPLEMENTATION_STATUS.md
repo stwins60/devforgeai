@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 2026-12-13 — milestone: **P1 + P2 backlog** (agent loop, assessments, retention, data controls, keychain, MCP, CI review, ADR/incident, organisations, release automation; unreleased)._
+_Last updated: 2026-12-14 — milestone: **profiles, settings and CI integrations** (unreleased; 0.2.0 shipped the P1 + P2 backlog)._
 
 Legend: ✅ implemented and covered by automated tests · 🟡 implemented, partially tested or with caveats · ⬜ not started.
 
@@ -60,6 +60,13 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 
 ## Test results (actually executed)
 
+**2026-12-14** (profiles, settings, CI integrations), Node v22.24.0 / Linux:
+- `npm test`: **177 passed, 0 failed** (core 108, web 16, CLI 36, VS Code 17). New: profiles (isolation, env vs saved default, safe delete, per-profile sessions), `config get/set/unset/keys` (typed values, validation, secret refusal, comments kept, `--project`), web preferences applied by sync against a fake server, `review --ci --output` with JUnit and Code Quality, XML escaping.
+- `npm run typecheck`: clean.
+- Platform end-to-end against a throwaway `docker compose -p devforge-test` stack (fresh build, migration `004_user_preferences.sql` applied): **15 passed, 0 failed**, now including the preferences form (CSRF, login, value checks, `assessment` refused) and the real CLI sync applying them.
+- GitHub Action: its review step was run locally with bash against a scratch repository with a remote, a depth-1 clone and the mock provider: the clone was unshallowed, the base fetched, one review wrote SARIF, JSON, Markdown and JUnit, `exit` was 0 at `fail-on high` and 1 at `fail-on medium`, and a base name with `;` was refused. The SARIF upload and PR comment steps have not run on GitHub yet.
+- Not run: the Jenkins / GitLab / Azure / Bitbucket / CircleCI pipelines in `docs/integrations/CI.md`.
+
 **2026-12-13** (P1 + P2), Node v22.24.0 / Linux:
 - `npm test`: **169 passed, 0 failed** (core 104, web 16, CLI 32, VS Code 17).
 - `npm run typecheck`: clean.
@@ -84,4 +91,4 @@ Not covered by automated tests: the extension running inside a real VS Code wind
 
 ## Next milestone
 
-Push and let CI (Linux, macOS, Windows) run the P1/P2 work; first npm publish, then cut v0.2.0 with the release workflow; try the extension in a real VS Code window; a live provider evaluation run. See [BACKLOG.md](BACKLOG.md).
+Cut 0.3.0 with the release workflow and run the Action on a real pull request; try the extension in a real VS Code window; a live provider evaluation run. See [BACKLOG.md](BACKLOG.md).

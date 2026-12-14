@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Command } from 'commander';
+import { registerConfigEditCommands } from './profile.js';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import {
   ConfigFileSchema,
+  activeProfile,
   DEFAULT_KEY_ENV,
   DEFAULT_MODELS,
   DevForgeError,
@@ -161,7 +163,7 @@ export function registerProjectCommands(program: Command, opts: Opts): void {
       }
     });
 
-  const config = program.command('config').description('Inspect configuration');
+  const config = program.command('config').description('Inspect and change configuration');
   config
     .command('show')
     .description('Show the effective configuration and where each layer came from')
@@ -172,6 +174,7 @@ export function registerProjectCommands(program: Command, opts: Opts): void {
       if (o.json) return printJson(view);
       process.stdout.write(stringifyYaml(view));
     });
+  registerConfigEditCommands(config, opts);
 
   const provider = program.command('provider').description('Show or configure the AI provider (stored in your user config, never the repo)');
   provider
@@ -290,6 +293,8 @@ export function registerProjectCommands(program: Command, opts: Opts): void {
       const major = Number(process.versions.node.split('.')[0]);
       add('node', major >= 20 ? 'ok' : major >= 18 ? 'warn' : 'fail', `v${process.versions.node}${major < 20 ? ' (Node 18 is end-of-life; use 20 or 22 LTS)' : ''}`);
       add('git', gitAvailable() ? 'ok' : 'warn', gitAvailable() ? 'available' : 'not found — review/diff unavailable');
+      const prof = activeProfile();
+      add('profile', 'ok', `${prof.name}${prof.source === 'env' ? ' (DEVFORGE_PROFILE / --profile)' : prof.source === 'file' ? ' (saved default)' : ''}`);
       add('data dir', 'ok', devforgeHome());
       try {
         const engine = makeEngine({ ...o, json: true });

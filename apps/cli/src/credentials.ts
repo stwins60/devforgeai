@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { devforgeHome, DevForgeError } from '@devforge/core';
+import { DEFAULT_PROFILE, activeProfile, devforgeHome, DevForgeError } from '@devforge/core';
 import { detectKeychain, type Keychain, type KeychainKind } from './keychain.js';
 
 /**
@@ -23,6 +23,14 @@ interface StoredCredentials {
   tokenStore?: 'file' | KeychainKind;
   /** Windows DPAPI ciphertext (only decryptable by this Windows user). */
   tokenProtected?: string;
+  /** Keychain account name (the URL, plus the profile for named profiles). Older files: the URL. */
+  account?: string;
+}
+
+/** Each profile gets its own keychain entry, so two profiles on the same platform don't share a token. */
+function keychainAccount(url: string): string {
+  const p = activeProfile().name;
+  return p === DEFAULT_PROFILE ? url : `${url}#profile=${p}`;
 }
 
 export function credentialsPath(env: NodeJS.ProcessEnv = process.env): string {
@@ -61,7 +69,7 @@ export function readCredentials(): Credentials | null {
   let token: string | null | undefined = s.token;
   if (s.tokenStore && s.tokenStore !== 'file') {
     const k = keychain();
-    token = k && k.kind === s.tokenStore ? k.get(s.url, s.tokenProtected) : null;
+    token = k && k.kind === s.tokenStore ? k.get(s.account ?? s.url, s.tokenProtected) : null;
     if (!token) throw new DevForgeError('not_authenticated', `Your login token could not be read from the ${s.tokenStore}.`, 'Run `devforge login --force`.');
   }
   if (typeof token !== 'string') throw new DevForgeError('config_invalid', `Unreadable credentials file ${credentialsPath()}.`, 'Run `devforge logout` then `devforge login`.');
@@ -85,14 +93,15 @@ export function writeCredentials(c: Credentials): 'file' | KeychainKind {
   if (mode !== 'file') {
     const k = keychain();
     if (k) {
+      const account = keychainAccount(c.url);
       try {
-        const opaque = k.set(c.url, c.token);
+        const opaque = k.set(account, c.token);
         // Read back before trusting it (a locked or broken keychain may accept writes silently).
-        if (k.get(c.url, opaque || undefined) === c.token) {
-          writeStored({ ...base, tokenStore: k.kind, ...(opaque ? { tokenProtected: opaque } : {}) });
+        if (k.get(account, opaque || undefined) === c.token) {
+          writeStored({ ...base, tokenStore: k.kind, account, ...(opaque ? { tokenProtected: opaque } : {}) });
           return k.kind;
         }
-        k.delete(c.url);
+        k.delete(account);
       } catch (e) {
         if (mode === 'keychain') throw new DevForgeError('config_invalid', `Could not store the token in the OS keychain: ${(e as Error).message}`);
       }
@@ -109,7 +118,7 @@ export function deleteCredentials(): boolean {
   if (!existsSync(p)) return false;
   try {
     const s = readStored();
-    if (s?.tokenStore && s.tokenStore !== 'file') keychain()?.delete(s.url);
+    if (s?.tokenStore && s.tokenStore !== 'file') keychain()?.delete(s.account ?? s.url);
   } catch {
     /* delete the file regardless */
   }

@@ -297,7 +297,7 @@ test('CLI: devforge login → sync → logout against the platform', { skip: !ex
 
   // Model settings chosen on the website are applied to the CLI's user config by sync.
   const { token: cliToken } = JSON.parse(readFileSync(credFile, 'utf8'));
-  assert.deepEqual((await req('/api/v1/settings', { token: cliToken })).json(), { settings: null });
+  assert.deepEqual((await req('/api/v1/settings', { token: cliToken })).json(), { settings: null, preferences: null });
   assert.equal((await req('/api/v1/settings')).status, 401);
   const saveGemini = await req('/settings/save', { method: 'POST', cookie: s.cookie, form: { provider: 'gemini', model: 'gemini-2.5-pro', baseUrl: 'https://ignored.example' } });
   assert.match(saveGemini.location, /saved=1/);
@@ -307,7 +307,7 @@ test('CLI: devforge login → sync → logout against the platform', { skip: !ex
   const sync = await cli(['sync', '--json']);
   assert.equal(sync.code, 0, sync.err);
   const synced = JSON.parse(sync.out);
-  assert.deepEqual({ ...synced, url: undefined, settings: undefined }, { synced: true, url: undefined, projects: 1, sessions: 1, evidence: 0, transcripts: false, settings: undefined, org: { status: 'none' } });
+  assert.deepEqual({ ...synced, url: undefined, settings: undefined }, { synced: true, url: undefined, projects: 1, sessions: 1, evidence: 0, transcripts: false, settings: undefined, preferences: { status: 'none' }, org: { status: 'none' } });
   assert.equal(synced.settings.status, 'applied');
   const userConfig = readFileSync(join(home, 'config.yaml'), 'utf8');
   assert.match(userConfig, /provider: gemini/);
@@ -319,6 +319,15 @@ test('CLI: devforge login → sync → logout against the platform', { skip: !ex
   assert.match(readFileSync(join(home, 'config.yaml'), 'utf8'), /provider: gemini/);
   assert.equal(JSON.parse((await cli(['sync', '--json'])).out).settings.status, 'applied');
   assert.match(readFileSync(join(home, 'config.yaml'), 'utf8'), /base_url: https:\/\/my-res\.openai\.azure\.com\/openai\/v1\n/);
+  // Preferences chosen on the website are applied too; fields left on "Not set" leave local values alone.
+  const pref = await req('/settings/preferences', { method: 'POST', cookie: s.cookie, form: { defaultMode: 'learning', defaultLevel: '2', verification: '', sessionRetentionDays: '60' } });
+  assert.match(pref.location, /saved=preferences/);
+  const prefSync = JSON.parse((await cli(['sync', '--json'])).out).preferences;
+  assert.deepEqual(prefSync, { status: 'applied', changed: ['assistance.default_mode=learning', 'assistance.default_level=2', 'data.session_retention_days=60'] });
+  const withPrefs = readFileSync(join(home, 'config.yaml'), 'utf8');
+  assert.match(withPrefs, /default_mode: learning/);
+  assert.match(withPrefs, /session_retention_days: 60/);
+  assert.doesNotMatch(withPrefs, /verification/);
   const dash = await req('/dashboard', { cookie: s.cookie });
   assert.match(dash.text, /Explain the cache layer/);
   assert.doesNotMatch(dash.text, /secret-path/, 'project roots are never uploaded');
@@ -361,6 +370,21 @@ test('settings: login required, validation, CSRF, and only Azure hostnames for t
   assert.match(visible((await req('/settings', { cookie: s.cookie })).text), /groq \/ llama-3\.3-70b-versatile/);
   assert.match(visible((await req('/dashboard', { cookie: s.cookie })).text), /groq \/ llama-3\.3-70b-versatile/);
   assert.doesNotMatch(page.text, /href="[^"]* [^"]*"/, 'no links with spaces (malformed hrefs)');
+
+  // Preferences: CSRF, whitelisted values only, assessment never a default, empty = not set.
+  const pref = (form, opts = {}) => req('/settings/preferences', { method: 'POST', cookie: s.cookie, form, ...opts });
+  assert.equal((await pref({ defaultMode: 'learning' }, { origin: 'https://evil.example' })).status, 403);
+  assert.ok([303, 307].includes((await req('/settings/preferences', { method: 'POST', form: { defaultMode: 'learning' } })).status), 'login required');
+  assert.match((await pref({ defaultMode: 'assessment' })).location, /error=pref_defaultMode/);
+  assert.match((await pref({ defaultLevel: '7' })).location, /error=pref_defaultLevel/);
+  assert.match((await pref({ defaultLevel: '-1' })).location, /error=pref_defaultLevel/);
+  assert.match((await pref({ verification: 'always' })).location, /error=pref_verification/);
+  assert.match((await pref({ sessionRetentionDays: '0' })).location, /error=pref_sessionRetentionDays/);
+  assert.match((await pref({ sessionRetentionDays: '1e3' })).location, /error=pref_sessionRetentionDays/);
+  assert.match((await pref({ defaultMode: 'pair', defaultLevel: '', verification: 'on_request', sessionRetentionDays: '' })).location, /saved=preferences/);
+  const saved = await req('/settings', { cookie: s.cookie });
+  assert.match(saved.text, /<option value="pair" selected="">/);
+  assert.match(saved.text, /Save preferences/);
 });
 
 async function deviceToken(cookie) {

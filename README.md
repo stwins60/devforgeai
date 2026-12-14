@@ -38,6 +38,8 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 - [Quick start (2 minutes, no API key)](#quick-start-2-minutes-no-api-key)
 - [Using a real model](#using-a-real-model)
 - [Everyday workflow](#everyday-workflow)
+- [Profiles (work and personal side by side)](#profiles-work-and-personal-side-by-side)
+- [CI/CD: GitHub Actions, Jenkins, GitLab and more](#cicd-github-actions-jenkins-gitlab-and-more)
 - [Assistance modes and levels](#assistance-modes-and-levels)
 - [VS Code extension](#vs-code-extension)
 - [Web platform (accounts and sync)](#web-platform-accounts-and-sync)
@@ -55,22 +57,23 @@ The rules live in code, not just in a prompt. A streaming output guard withholds
 
 | Surface | What it does | Where |
 |---|---|---|
-| **CLI** (`devforge`) | Ask, hint, explain, review diffs (also as SARIF for CI), run tests through a permission system, verify understanding, see your skills, take hands-off assessments, refresh fading skills, run an agent that proposes patches (with checkpoints and undo), draft ADRs and postmortems, serve MCP | [`apps/cli`](apps/cli) |
+| **CLI** (`devforge`) | Ask, hint, explain, review diffs (also for CI: SARIF, JUnit, GitLab Code Quality), switch between profiles, run tests through a permission system, verify understanding, see your skills, take hands-off assessments, refresh fading skills, run an agent that proposes patches (with checkpoints and undo), draft ADRs and postmortems, serve MCP | [`apps/cli`](apps/cli) |
 | **VS Code extension** | Mentor sidebar, explain/review selection, explain the error under the cursor, hints, diff-preview-then-apply, opt-in inline completions (level 5+) | [`apps/vscode-extension`](apps/vscode-extension) |
-| **Web platform** | Landing page, sign up / log in / log out, CLI device login, synced dashboard, organisations (shared policy, opt-in anonymous insights) | [`apps/platform`](apps/platform) |
+| **Web platform** | Landing page, sign up / log in / log out, CLI device login, synced dashboard, settings and preferences applied by `devforge sync`, organisations (shared policy, opt-in anonymous insights) | [`apps/platform`](apps/platform) |
+| **GitHub Action** | `uses: stwins60/devforgeai@v0.2.0`: PR review with code scanning, one updating PR comment and a job summary | [`action.yml`](action.yml) |
 | **Local dashboard** | Zero-dependency, token-protected view of `~/.devforge` on 127.0.0.1 | [`apps/web`](apps/web) |
 | **Core engine** | Shared by everything above: policy, output guard, context engine, secret redaction, providers, tool execution, storage, verification, competency | [`packages/core`](packages/core) |
 
 ## Project status
 
-**Alpha (v0.1).** It's usable and has tests, but it's young. What is and isn't verified:
+**Alpha (v0.x).** It's usable and has tests, but it's young. What is and isn't verified:
 
-- ✅ **184 automated tests pass** (latest run: Linux, Node 22; CI covers Linux, macOS and Windows × Node 20/22):
-  - core: 104
-  - CLI: 32
+- ✅ **192 automated tests pass** (latest run: Linux, Node 22; CI covers Linux, macOS and Windows × Node 20/22):
+  - core: 108
+  - CLI: 36
   - VS Code extension: 17 (the bundled extension, run against a fake VS Code API)
   - local dashboard: 16
-  - web platform end-to-end against PostgreSQL: 15, including the real CLI `login → sync → logout`, Settings applied by `sync`, and organisations
+  - web platform end-to-end against PostgreSQL: 15, including the real CLI `login → sync → logout`, Settings and preferences applied by `sync`, and organisations
 - ✅ The Anthropic provider is tested against a local stub of its streaming format. The OpenAI, Azure, Groq and Gemini presets are tested against stubs too: endpoints, auth headers, token parameter and model listing. None has been called live.
 - ⚠️ **No evaluation against a live model has been done yet.** The quality of real mentor answers is unmeasured.
 - ⚠️ The VS Code extension installs into a real VS Code server, but it hasn't been used in a real VS Code window.
@@ -204,6 +207,7 @@ devforge refresh                         # skills due for a refresh; `devforge r
 devforge assess                          # pick a task, solve it without AI, `devforge assess --submit` scores it by tests
 devforge agent "why is the limiter slow?" # read-only repo tools; a proposed patch goes through `devforge apply` / `devforge undo`
 devforge review --ci --format sarif      # CI: structured findings, exit 1 at --fail-on (default high)
+devforge config set assistance.default_mode learning   # change one setting (config keys lists them)
 devforge adr "Use Postgres for sessions" # draft an ADR (--write saves the next docs/adr/NNNN-*.md)
 devforge data export -o backup.json      # everything DevForge keeps locally; `data purge` deletes it
 ```
@@ -222,6 +226,52 @@ Every command supports `--json` (one JSON document on stdout) and returns predic
 | 130 | Interrupted |
 
 `--non-interactive` (implied in CI) denies anything that would need approval. The full contract is in [`CLI_SPEC.md`](docs/architecture/CLI_SPEC.md).
+
+## Profiles (work and personal side by side)
+
+A profile is a separate DevForge identity on the same machine: its own settings, platform login, synced
+organisation policy, sessions and skill history. Use one per account or per context, and pick it per
+terminal, so two terminals can work as two different people at once.
+
+```bash
+devforge profile create work --from default   # copy your current settings (never the login or history)
+devforge --profile work login                 # log the work profile in to your company's DevForge
+eval "$(devforge profile env work)"           # this terminal is now "work"  (PowerShell: devforge profile env work | Invoke-Expression)
+devforge profile use work                     # …or make it the default for new terminals
+devforge profile list                         # * marks the active one, with each profile's login
+devforge --profile default ask "…"            # one command as another profile
+```
+
+`DEVFORGE_PROFILE` (this terminal, also set by `--profile`) wins over the saved default. Your existing
+`~/.devforge` is the `default` profile, so nothing moves when you upgrade. An organisation policy
+installed by IT (`~/.devforge/org-policy.yaml` or `DEVFORGE_ORG_POLICY`) applies to every profile;
+the policy synced from the web belongs to the account that synced it.
+
+## CI/CD: GitHub Actions, Jenkins, GitLab and more
+
+`devforge review --ci` runs on any CI with Node 20+: no prompts, findings as `sarif`, `json`, `markdown`,
+`junit` or `codequality`, several at once from one model call with `--output`, and exit code 1 at
+`--fail-on`. On GitHub, use the Action:
+
+```yaml
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: stwins60/devforgeai@v0.2.0
+        with: { provider: anthropic, model: claude-opus-5-5 }
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+Elsewhere:
+
+```bash
+devforge --provider anthropic review --ci --branch origin/main --format markdown --fail-on high \
+  --output junit=reports/devforge-junit.xml --output codequality=reports/gl-code-quality.json > review.md
+```
+
+Ready-to-copy pipelines for Jenkins, GitLab CI, Azure Pipelines, Bitbucket and CircleCI are in
+[docs/integrations/CI.md](docs/integrations/CI.md); the GitHub details are in
+[docs/integrations/GITHUB.md](docs/integrations/GITHUB.md).
 
 ## Assistance modes and levels
 
@@ -367,6 +417,19 @@ The full analysis is in [`THREAT_MODEL.md`](docs/security/THREAT_MODEL.md). To r
 
 `devforge init` writes `.devforge/config.yaml` (safe to commit), `.devforgeignore` and `DEVFORGE.md` (project instructions for the mentor).
 
+Change one setting without editing YAML (validated before it's written; credential-like values are refused):
+
+```bash
+devforge config keys                                        # every setting and its type
+devforge config set context.max_files 80                    # your user config (the active profile's)
+devforge config set --project permissions.allowed_commands "[npm test]"   # the repository's config
+devforge config get assistance.default_mode
+devforge config unset context.max_files
+```
+
+Personal defaults (mode, assistance level, knowledge checks, session retention) can also be chosen on the
+web platform's **Settings** page; `devforge sync` applies them.
+
 ```yaml
 version: 1
 assistance:
@@ -384,7 +447,7 @@ security:
 Precedence, lowest to highest:
 
 1. Built-in defaults
-2. `~/.devforge/config.yaml`
+2. Your user config: `~/.devforge/config.yaml`, or the active profile's (`devforge config set …` edits it)
 3. `.devforge/config.yaml` in the repository
 4. Environment variables (`DEVFORGE_PROVIDER`, `DEVFORGE_MODEL`, `DEVFORGE_MODE`)
 5. Command-line flags
@@ -395,6 +458,7 @@ The organisation policy then applies its limits on top of all of these.
 |---|---|
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `AZURE_OPENAI_API_KEY` / `GROQ_API_KEY` / `GEMINI_API_KEY` | Provider keys (or any name you set with `--api-key-env`) |
 | `DEVFORGE_HOME` | Local data directory (default `~/.devforge`) |
+| `DEVFORGE_PROFILE` | Profile for this terminal (see [Profiles](#profiles-work-and-personal-side-by-side)); `--profile` does the same per command |
 | `DEVFORGE_PLATFORM_URL` | Default URL for `devforge login` |
 | `DEVFORGE_ORG_POLICY` | Path to an organisation policy file |
 
@@ -469,7 +533,7 @@ CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm audit`, the type check and t
 |---|---|
 | Product | [PRD](docs/product/PRD.md) · [MVP scope](docs/product/MVP.md) |
 | Architecture | [System design](docs/architecture/SYSTEM_DESIGN.md) · [Data model](docs/architecture/DATA_MODEL.md) · [CLI spec](docs/architecture/CLI_SPEC.md) · [MCP](docs/architecture/MCP.md) |
-| Product guides | [Skills](docs/product/SKILLS.md) · [Assessments](docs/product/ASSESSMENTS.md) · [GitHub / CI review](docs/integrations/GITHUB.md) |
+| Product guides | [Skills](docs/product/SKILLS.md) · [Assessments](docs/product/ASSESSMENTS.md) · [GitHub review](docs/integrations/GITHUB.md) · [Other CI/CD](docs/integrations/CI.md) |
 | Decisions | [ADRs 0001–0011](docs/adr) |
 | Security | [Threat model](docs/security/THREAT_MODEL.md) · [Security policy](SECURITY.md) |
 | Engineering | [Testing strategy](docs/development/TESTING_STRATEGY.md) · [Implementation status](docs/development/IMPLEMENTATION_STATUS.md) · [Known limitations](docs/development/KNOWN_LIMITATIONS.md) · [Backlog](docs/development/BACKLOG.md) · [Roadmap](docs/development/ROADMAP.md) |

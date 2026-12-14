@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation';
 import { PROVIDER_PRESETS, WEB_SETTINGS_PROVIDERS, modelProviderMismatch } from '@devforge/core/presets';
 import { ErrorBanner } from '@/components/AuthForm';
 import { currentUser } from '@/lib/auth';
-import { getSettings } from '@/lib/settings';
+import { LEVEL_NAMES, WEB_PREFERENCE_MODES, WEB_VERIFICATION } from '@devforge/core/preferences';
+import { getPreferences, getSettings } from '@/lib/settings';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -12,6 +13,10 @@ const ERRORS: Record<string, string> = {
   model: 'Enter a model id (letters, digits and . _ : / @ - only).',
   model_provider:
     'That model belongs to a different provider (claude-* models are Anthropic, gpt-* and o-series are OpenAI, gemini-* are Google). Pick the matching provider, or a model your provider offers.',
+  pref_defaultMode: 'Choose one of the listed modes.',
+  pref_defaultLevel: 'The default assistance level must be 0-6.',
+  pref_verification: 'Choose one of the listed verification settings.',
+  pref_sessionRetentionDays: 'Keep sessions for 1 to 3650 days, or leave it empty to keep them.',
   azure_endpoint:
     'Azure needs your resource endpoint on an Azure hostname over https, e.g. https://my-resource.openai.azure.com/openai/v1.',
 };
@@ -22,7 +27,7 @@ const input =
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [user, sp] = await Promise.all([currentUser(), searchParams]);
   if (!user) redirect('/login?next=/settings');
-  const saved = await getSettings(user.id);
+  const [saved, prefs] = await Promise.all([getSettings(user.id), getPreferences(user.id)]);
   const selected = saved?.provider ?? 'anthropic';
   // Settings saved before the mismatch check existed may still pair a provider with another provider's model.
   const mismatch = saved && !sp.error ? modelProviderMismatch(saved.provider, saved.model) : null;
@@ -32,7 +37,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <div className="mx-auto max-w-3xl space-y-8 px-6 py-10">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-zinc-400">Choose the AI provider and model your DevForge CLI uses.</p>
+        <p className="mt-1 text-sm text-zinc-400">Choose the AI provider, model and personal defaults your DevForge CLI uses.</p>
       </div>
 
       {sp.saved && (
@@ -90,6 +95,52 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
 
         <button type="submit" className="rounded-md bg-forge-500 px-5 py-2.5 font-medium text-zinc-950 hover:bg-forge-400">Save settings</button>
+      </form>
+
+      <form action="/settings/preferences" method="post" className="space-y-6 rounded-xl border border-zinc-800 p-6">
+        <div>
+          <h2 className="font-semibold text-zinc-100">Preferences</h2>
+          <p className="mt-1 text-xs text-zinc-500">
+            Personal defaults, applied to your user config by <code className="font-mono">devforge sync</code>. Leave a field on &ldquo;Not set&rdquo; to keep what is on your
+            machine. A repository&apos;s config, command-line flags and your organisation&apos;s policy still take precedence.
+          </p>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label htmlFor="defaultMode" className="block text-sm font-medium">Default mode</label>
+            <select id="defaultMode" name="defaultMode" defaultValue={prefs?.defaultMode ?? ''} className={input}>
+              <option value="">Not set</option>
+              {WEB_PREFERENCE_MODES.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+            <p className="text-xs text-zinc-500">How much DevForge helps by default. <code className="font-mono">learning</code> teaches; <code className="font-mono">production</code> gives finished answers.</p>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="defaultLevel" className="block text-sm font-medium">Default assistance level</label>
+            <select id="defaultLevel" name="defaultLevel" defaultValue={prefs?.defaultLevel === null || prefs?.defaultLevel === undefined ? '' : String(prefs.defaultLevel)} className={input}>
+              <option value="">Not set (the mode decides)</option>
+              {[0, 1, 2, 3, 4, 5, 6].map((l) => (
+                <option key={l} value={l}>{l} · {LEVEL_NAMES[l as keyof typeof LEVEL_NAMES]}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="verification" className="block text-sm font-medium">Knowledge checks</label>
+            <select id="verification" name="verification" defaultValue={prefs?.verification ?? ''} className={input}>
+              <option value="">Not set</option>
+              {WEB_VERIFICATION.map((v) => (
+                <option key={v} value={v}>{v === 'on_request' ? 'only when I ask' : v}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="sessionRetentionDays" className="block text-sm font-medium">Delete local sessions after (days)</label>
+            <input id="sessionRetentionDays" name="sessionRetentionDays" inputMode="numeric" pattern="[0-9]*" maxLength={4} defaultValue={prefs?.sessionRetentionDays ?? ''} placeholder="keep" className={input} />
+          </div>
+        </div>
+        <button type="submit" className="rounded-md border border-forge-500 px-5 py-2.5 font-medium text-forge-300 hover:bg-forge-500/10">Save preferences</button>
+        {prefs && <p className="text-xs text-zinc-500">Saved {new Date(prefs.updatedAt).toUTCString()}</p>}
       </form>
 
       <section className="rounded-xl border border-zinc-800 p-6 text-sm text-zinc-300">
